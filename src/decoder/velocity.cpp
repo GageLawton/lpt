@@ -9,10 +9,12 @@ bool velocity_decode(const uint8_t* payload, float* speed_kt, float* heading_deg
     uint8_t st = payload[0] & 0x07; // subtype
     if (st < 1 || st > 4) return false;
 
-    // Vertical rate — same bit positions for all subtypes
+    // Vertical rate — same bit positions for all subtypes.
+    // ME bit 36 = VrSrc, bit 37 = sign (1 = down), bits 38-46 = 9-bit rate
+    // (64 fpm units, 0 = no info): payload[4] bits 3 / 2..0, payload[5] bits 7..2.
     auto decode_vr = [&]() {
-        int vr_sign = (payload[4] >> 2) & 1;
-        int vr_val  = ((payload[4] & 0x03) << 7) | (payload[5] >> 1);
+        int vr_sign = (payload[4] >> 3) & 1;
+        int vr_val  = ((payload[4] & 0x07) << 6) | (payload[5] >> 2);
         if (vr_val == 0) {
             *vert_rate_fpm = 0;
             return;
