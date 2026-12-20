@@ -70,9 +70,18 @@ jobs:
 
       - name: Collect coverage
         run: |
-          lcov --capture --directory build --output-file coverage.info --ignore-errors mismatch,unused
-          lcov --remove coverage.info '/usr/*' '*/tests/*' '*/vendor/*' --output-file coverage.info --ignore-errors unused
-          lcov --list coverage.info
+          lcov --version
+          run_lcov() {
+            if ! "$@" > lcov.log 2>&1; then
+              cat lcov.log
+              grep -iE 'error|warning' lcov.log | tail -5 | while read -r l; do echo "::error::$l"; done
+              return 1
+            fi
+            cat lcov.log
+          }
+          run_lcov lcov --capture --directory build --output-file coverage.info --ignore-errors mismatch,unused
+          run_lcov lcov --remove coverage.info '/usr/*' '*/tests/*' '*/vendor/*' --output-file coverage.info --ignore-errors unused
+          run_lcov lcov --list coverage.info
 
       - name: Upload to Codecov
         uses: codecov/codecov-action@v4
