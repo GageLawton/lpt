@@ -30,6 +30,7 @@
 #include "web/server.h"
 #include "source/source.h"
 #include "source/iq_source.h"
+#include "source/net_source.h"
 
 static std::atomic<bool> g_running {true};
 static std::mutex        g_table_mutex;
@@ -325,12 +326,21 @@ static void print_usage(const char* prog)
     printf("  --gain N       RTL-SDR gain in tenths of dB, e.g. 496 = 49.6 dB (default: auto)\n");
     printf("  --timeout MS   Aircraft expiry window in milliseconds (default: 60000)\n");
     printf("  --replay FILE  Replay raw IQ capture file (implies --source replay)\n");
-    printf("  --help         Print this message and exit\n");
+    printf("\nInternet feed (--source net; needs --lat and --lon):\n");
+    printf("  --net-url URL       readsb-format API; {lat} {lon} {radius} are substituted\n");
+    printf("                      (default: %s)\n", LPT_NET_DEFAULT_URL);
+    printf("  --net-radius NM     Query radius in nautical miles, 1-250 (default: 50)\n");
+    printf("  --net-interval S    Seconds between polls, >= 1 (default: 10)\n");
+    printf("                      Keyless adsb.lol allows 500 requests/day per IP (~80 min at\n");
+    printf("                      10 s); over quota it answers HTTP 429 and lpt backs off.\n");
+    printf("  --net-key KEY       API key sent as x-api-key (or set LPT_NET_KEY)\n");
+    printf("\n  --help              Print this message and exit\n");
 }
 
 // Build the source named by --source. Prints why and returns nullptr when the
 // source is unknown or not available in this build.
-static std::unique_ptr<Source> make_source(const std::string& kind, const std::string& replay_path)
+static std::unique_ptr<Source> make_source(const std::string& kind, const std::string& replay_path,
+                                           const NetConfig& net)
 {
     if (kind == "replay") {
         if (replay_path.empty()) {
@@ -348,10 +358,7 @@ static std::unique_ptr<Source> make_source(const std::string& kind, const std::s
         return nullptr;
 #endif
     }
-    if (kind == "net") {
-        fprintf(stderr, "--source net is not implemented yet.\n");
-        return nullptr;
-    }
+    if (kind == "net") return std::make_unique<NetSource>(net);
     fprintf(stderr, "Unknown --source '%s' (expected rtlsdr, replay or net)\n", kind.c_str());
     return nullptr;
 }
@@ -364,6 +371,9 @@ int main(int argc, char* argv[])
     cfg.receiver_label = "HOME";
     std::string replay_path;
     std::string source_kind; // empty → replay if --replay given, else default_source()
+    NetConfig   net;
+    bool        lat_set = false, lon_set = false;
+    if (const char* key = std::getenv("LPT_NET_KEY")) net.api_key = key;
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -377,9 +387,11 @@ int main(int argc, char* argv[])
                 continue;
             } else if (arg == "--lat") {
                 cfg.center_lat = std::atof(argv[++i]);
+                lat_set        = true;
                 continue;
             } else if (arg == "--lon") {
                 cfg.center_lon = std::atof(argv[++i]);
+                lon_set        = true;
                 continue;
             } else if (arg == "--label") {
                 cfg.receiver_label = argv[++i];
@@ -396,6 +408,18 @@ int main(int argc, char* argv[])
             } else if (arg == "--source") {
                 source_kind = argv[++i];
                 continue;
+            } else if (arg == "--net-url") {
+                net.url = argv[++i];
+                continue;
+            } else if (arg == "--net-radius") {
+                net.radius_nm = std::atoi(argv[++i]);
+                continue;
+            } else if (arg == "--net-interval") {
+                net.interval_s = std::atof(argv[++i]);
+                continue;
+            } else if (arg == "--net-key") {
+                net.api_key = argv[++i];
+                continue;
             }
         }
         fprintf(stderr, "Unknown option: %s\n", arg.c_str());
@@ -411,8 +435,22 @@ int main(int argc, char* argv[])
         }
     }
     if (source_kind.empty()) source_kind = default_source();
+    if (source_kind == "net") {
+        if (!lat_set || !lon_set) {
+            fprintf(stderr, "--source net needs --lat and --lon (the centre of the query).\n");
+            return 1;
+        }
+        if (net.radius_nm < 1 || net.radius_nm > 250) {
+            fprintf(stderr, "--net-radius must be 1-250 nm\n");
+            return 1;
+        }
+        if (!(net.interval_s >= 1.0)) {
+            fprintf(stderr, "--net-interval must be >= 1 s\n");
+            return 1;
+        }
+    }
 
-    std::unique_ptr<Source> source = make_source(source_kind, replay_path);
+    std::unique_ptr<Source> source = make_source(source_kind, replay_path, net);
     if (!source) return 1;
     cfg.source    = source->name();
     cfg.dsp_stats = source->stats().dsp;
@@ -441,6 +479,11 @@ int main(int argc, char* argv[])
 
     SourceContext ctx {g_table_mutex, g_stats, cfg.center_lat, cfg.center_lon, g_timeout_ms};
     if (!source->start(ctx)) return 1;
+    if (auto* ns = dynamic_cast<NetSource*>(source.get())) {
+        cfg.provider = ns->provider();
+        printf("Provider : %s every %.0f s, %d nm radius%s\n", ns->provider().c_str(),
+               net.interval_s, net.radius_nm, net.api_key.empty() ? " (keyless)" : "");
+    }
 
     std::thread watcher([]() {
         while (!g_got_signal && g_running)
