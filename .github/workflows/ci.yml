@@ -79,8 +79,11 @@ jobs:
             fi
             cat lcov.log
           }
-          run_lcov lcov --capture --directory build --output-file coverage.info --ignore-errors mismatch,unused
-          run_lcov lcov --remove coverage.info '/usr/*' '*/tests/*' '*/vendor/*' --output-file coverage.info --ignore-errors unused
+          # Exclude external and vendored headers before lcov checks their records.
+          run_lcov lcov --capture --directory build --base-directory "$GITHUB_WORKSPACE" --no-external \
+            --exclude "$GITHUB_WORKSPACE/vendor/*" \
+            --exclude "$GITHUB_WORKSPACE/tests/*" \
+            --output-file coverage.info
           run_lcov lcov --list coverage.info
 
       - name: Upload to Codecov
