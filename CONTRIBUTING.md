@@ -24,8 +24,11 @@ All unit tests should pass before you open a pull request.
 | `test_preamble` | ADS-B preamble detection |
 | `test_mag` | IQ → magnitude conversion |
 | `test_tracker` | Aircraft table upsert / expire |
+| `test_cpr_cache` | CPR even/odd pairing and cache-purge rules (mirrors the predicates; does not run the DSP loop) |
+| `test_server_utils` | JSON escaping, MIME types, aircraft-to-JSON |
+| `test_server_traversal` | Static-file path-traversal rejection (starts a real httplib server on port 19876) |
 | `test_ring_buffer` | SPSC ring buffer push/pop/overflow |
-| `test_e2e_decode` | Full pipeline: hex frame → decoded aircraft state |
+| `test_e2e_decode` | Mode S frames, CRC rejection, callsign, position, altitude and velocity |
 
 ## Hardware-free development
 
@@ -33,23 +36,25 @@ You don't need an RTL-SDR dongle to contribute.
 
 ### Unit tests
 
-Every decoder and DSP module has a test binary. Run them all with:
+Most decoder and DSP modules have a test binary. The current tests skip surface decoding, the RTL-SDR driver, the renderer and the dispatch loops in `main*.cpp`. Run the suite with the following command.
 
 ```bash
 ctest --test-dir build
 ```
 
-This covers CRC, CPR position decode, preamble detection, OOK demodulation, altitude, velocity, callsign, and the aircraft tracker — no hardware required.
+This covers CRC, CPR, preamble detection, demodulation, altitude, velocity, callsign, the tracker, the ring buffer and the server helpers — no hardware required. You still need `pkg-config` installed to configure the build.
 
 ### Browser UI with sim data
 
-The full CRT scope UI runs entirely in the browser using simulated aircraft:
+For the production UI, follow the [README quick start](README.md#quick-start) and reload the browser after editing `web/*.jsx`. No rebuild is needed. The zero-filled replay shows an empty scope. Use a recorded IQ capture to see aircraft.
 
-1. Open `design-files/index.html` directly in your browser (no server needed).
-2. The page loads `design-files/sim.jsx`, which generates a simulated fleet of 17 aircraft with realistic trajectories.
-3. You can edit `web/scope-classic.jsx` and `web/` files and reload to see changes immediately.
+For design exploration, serve the separate prototype from the repository root with Python 3.
 
-This is the fastest way to iterate on the frontend without any C++ compilation or hardware.
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1 --directory design-files
+```
+
+Open <http://127.0.0.1:8000/>. The prototype uses `design-files/sim.jsx` and its own copy of the scope components. Edits in `web/` do not appear here.
 
 ## Project structure
 
@@ -63,11 +68,11 @@ src/
   web/        — SSE HTTP server for browser mode (lpt-web)
 web/          — Browser UI (React/JSX, no build step required)
 design-files/ — UI design mockups and browser prototypes with sim data
-tests/        — Unit tests for all decoder and DSP modules
+tests/        — Decoder, DSP, tracking and server tests
 vendor/       — Vendored dependencies (httplib.h single-header HTTP server)
 ```
 
-## Build flags (lpt-web)
+## Command-line options (lpt-web)
 
 | Flag | Default | Description |
 |------|---------|-------------|
@@ -96,10 +101,10 @@ Mode S Downlink Formats handled:
 
 | DF | Content | Handler |
 |----|---------|---------|
-| 5 | Surveillance alt reply (Mode A squawk) | `main-web.cpp` |
+| 5 | Surveillance identity reply (Mode A squawk) | `main-web.cpp` |
 | 17 | ADS-B extended squitter | `decoder/modes.cpp` |
 | 18 | TIS-B extended squitter | `decoder/modes.cpp` |
-| 21 | Comm-B alt reply (Mode A squawk) | `main-web.cpp` |
+| 21 | Comm-B identity reply (Mode A squawk) | `main-web.cpp` |
 
 ## Code style
 
@@ -114,4 +119,5 @@ Mode S Downlink Formats handled:
 - Reference the related issue number in the PR description (e.g. `Closes #42`)
 - Keep PRs focused — one issue per PR makes review faster
 - Run `ctest --test-dir build` before opening and confirm all tests pass
-- For frontend changes, test in the browser using `design-files/index.html`
+- For frontend changes, test in the browser against `lpt-web` (files in `web/` are served directly)
+- Add a line to `CHANGELOG.md` under "Unreleased" for user-visible changes
