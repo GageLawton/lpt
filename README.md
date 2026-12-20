@@ -162,8 +162,8 @@ cmake --build build --target lpt-web
       "hdg": 275.0,
       "vs": -640,
       "msgsRx": 17,
-      "firstSeenMs": 1700000100000,
-      "lastSeenMs": 1700000347000,
+      "firstSeenMs": 1200,
+      "lastSeenAgeMs": 250,
       "trail": [
         { "lat": 37.6200, "lon": -122.3750 }
       ]
@@ -182,6 +182,8 @@ cmake --build build --target lpt-web
 | `planes[].spd` | float | Ground speed in knots |
 | `planes[].hdg` | float | Heading in degrees (0–360, true north) |
 | `planes[].vs` | int | Vertical speed in feet/minute (positive = climbing) |
+| `planes[].firstSeenMs` | int | Monotonic milliseconds when the aircraft was first seen; not a wall-clock timestamp |
+| `planes[].lastSeenAgeMs` | int | Milliseconds since the aircraft's most recent message, computed by the server |
 | `planes[].trail` | array | Recent position fixes, oldest first |
 
 ---
