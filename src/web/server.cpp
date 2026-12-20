@@ -96,17 +96,28 @@ void server_run(const ServerConfig& cfg, std::mutex& table_mutex, WebStats& stat
                     snprintf(buf_ovf, sizeof(buf_ovf), "%u", stats.buf_overflows.load());
                     snprintf(buf_fill, sizeof(buf_fill), "%u", stats.buf_fill_pct.load());
                 }
+                // Internet-feed fields: null for local sources.
+                std::string provider     = cfg.provider.empty()
+                        ? std::string("null")
+                        : "\"" + json_escape(cfg.provider) + "\"";
+                char        poll_age[24] = "null";
+                uint64_t    last_update  = stats.last_update_ms.load();
+                if (last_update > 0 && now_ms >= last_update)
+                    snprintf(poll_age, sizeof(poll_age), "%llu",
+                             (unsigned long long)(now_ms - last_update));
                 char hdr[1024];
                 snprintf(hdr, sizeof(hdr),
                          "{\"receiver\":{\"lat\":%.6f,\"lon\":%.6f,\"label\":\"%s\"},"
                          "\"stats\":{\"source\":\"%s\",\"msgsTotal\":%llu,\"msgsLastSec\":%u,"
                          "\"crcFailLastSec\":%s,\"uptimeSec\":%.1f,\"bufOverflows\":%s,"
-                         "\"bufFillPct\":%s},"
+                         "\"bufFillPct\":%s,\"linkUp\":%s,\"provider\":%s,"
+                         "\"pollAgeMs\":%s},"
                          "\"planes\":[",
                          cfg.center_lat, cfg.center_lon, label_esc.c_str(), source_esc.c_str(),
                          (unsigned long long)stats.msgs_total.load(),
                          (unsigned int)stats.msgs_last_sec.load(), crc_fail, uptime_ms / 1000.0,
-                         buf_ovf, buf_fill);
+                         buf_ovf, buf_fill, stats.link_up.load() ? "true" : "false",
+                         provider.c_str(), poll_age);
 
                 std::string event = "data: ";
                 event += hdr;
