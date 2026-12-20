@@ -84,8 +84,8 @@ int main()
     }
 
     // Test 7: 14-byte frame with DF != 17/18 — ICAO must not be extracted
-    // from the body bytes. modes_parse may return true (CRC valid) or false;
-    // either way ICAO must be zero.
+    // from the body bytes. The parity is computed over the body with a zero
+    // address, so the frame is CRC-valid and must parse, with ICAO zero.
     {
         uint8_t frame[14] = {};
         frame[0]          = (21 << 3); // DF=21 (Comm-B identity reply)
@@ -95,8 +95,10 @@ int main()
         frame[13]         = crc & 0xFF;
 
         ModeSFrame f3;
-        bool       ok = modes_parse(frame, 14, &f3);
-        if (ok) assert(f3.icao == 0u);
+        f3.icao = 0xFFFFFFu; // sentinel: parse must overwrite it
+        bool ok = modes_parse(frame, 14, &f3);
+        assert(ok);
+        assert(f3.icao == 0u);
     }
 
     printf("test_modes: all tests passed\n");
