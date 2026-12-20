@@ -45,10 +45,12 @@ jobs:
 
       - name: Collect coverage
         run: |
-          # Exclude system headers during capture so GCC/libstdc++ coverage
-          # records do not fail lcov's consistency checks before filtering.
-          lcov --capture --directory build --base-directory . --no-external --output-file coverage.info
-          lcov --remove coverage.info '*/tests/*' --output-file coverage.info
+          # Keep coverage to project code; GCC/libstdc++ and httplib coverage
+          # records can fail lcov's consistency checks before later filtering.
+          lcov --capture --directory build --base-directory "$GITHUB_WORKSPACE" --no-external \
+            --exclude "$GITHUB_WORKSPACE/vendor/*" \
+            --exclude "$GITHUB_WORKSPACE/tests/*" \
+            --output-file coverage.info
           lcov --list coverage.info
 
       - name: Upload to Codecov
