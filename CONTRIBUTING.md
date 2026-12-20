@@ -24,6 +24,9 @@ All unit tests should pass before you open a pull request.
 | `test_preamble` | ADS-B preamble detection |
 | `test_mag` | IQ → magnitude conversion |
 | `test_tracker` | Aircraft table upsert / expire |
+| `test_cpr_cache` | CPR even/odd pairing and cache-purge rules (mirrors the predicates; does not run the DSP loop) |
+| `test_server_utils` | JSON escaping, MIME types, aircraft-to-JSON |
+| `test_server_traversal` | Static-file path-traversal rejection (starts a real httplib server on port 19876) |
 | `test_ring_buffer` | SPSC ring buffer push/pop/overflow |
 | `test_e2e_decode` | Full pipeline: hex frame → decoded aircraft state |
 
@@ -33,13 +36,13 @@ You don't need an RTL-SDR dongle to contribute.
 
 ### Unit tests
 
-Every decoder and DSP module has a test binary. Run them all with:
+Most decoder and DSP modules have a test binary (`surface.cpp` is only covered indirectly via `test_e2e_decode`, and `rtlsdr.cpp`, the renderer and the `main*.cpp` dispatch have no tests). Run them all with:
 
 ```bash
 ctest --test-dir build
 ```
 
-This covers CRC, CPR position decode, preamble detection, OOK demodulation, altitude, velocity, callsign, and the aircraft tracker — no hardware required.
+This covers CRC, CPR, preamble detection, demodulation, altitude, velocity, callsign, the tracker, the ring buffer and the server helpers — no hardware required. You still need `pkg-config` installed to configure the build.
 
 ### Browser UI with sim data
 
@@ -47,9 +50,10 @@ The full CRT scope UI runs entirely in the browser using simulated aircraft:
 
 1. Open `design-files/index.html` directly in your browser (no server needed).
 2. The page loads `design-files/sim.jsx`, which generates a simulated fleet of 17 aircraft with realistic trajectories.
-3. You can edit `web/scope-classic.jsx` and `web/` files and reload to see changes immediately.
 
-This is the fastest way to iterate on the frontend without any C++ compilation or hardware.
+`design-files/` is a standalone prototype with its own copies of the scope components; they have diverged from the production UI in `web/`, so edits to `web/*.jsx` do **not** show up there. To iterate on the production UI, run `lpt-web --replay FILE` (needs a built `lpt-web` and a capture) and edit files in `web/`; they are served directly with no build step, so a browser reload picks them up.
+
+Use `design-files/index.html` only for design exploration with simulated data.
 
 ## Project structure
 
@@ -114,4 +118,5 @@ Mode S Downlink Formats handled:
 - Reference the related issue number in the PR description (e.g. `Closes #42`)
 - Keep PRs focused — one issue per PR makes review faster
 - Run `ctest --test-dir build` before opening and confirm all tests pass
-- For frontend changes, test in the browser using `design-files/index.html`
+- For frontend changes, test in the browser against `lpt-web` (files in `web/` are served directly)
+- Add a line to `CHANGELOG.md` under "Unreleased" for user-visible changes
