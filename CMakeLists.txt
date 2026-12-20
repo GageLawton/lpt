@@ -11,12 +11,30 @@ if(ENABLE_COVERAGE)
     add_link_options(--coverage)
 endif()
 
-find_package(PkgConfig REQUIRED)
-pkg_check_modules(RTLSDR librtlsdr)
-pkg_check_modules(SDL2 sdl2)
+# ── Optional dependencies ─────────────────────────────────────────────────────
+# pkg-config, librtlsdr and SDL2 are all optional: without them you still get
+# lpt-web (internet / replay sources) and the unit tests.
+find_package(PkgConfig QUIET)
+if(PkgConfig_FOUND)
+    pkg_check_modules(RTLSDR librtlsdr)
+    pkg_check_modules(SDL2 sdl2)
+endif()
+
+if(RTLSDR_FOUND)
+    set(LPT_WITH_RTLSDR_DEFAULT ON)
+else()
+    set(LPT_WITH_RTLSDR_DEFAULT OFF)
+endif()
+option(LPT_WITH_RTLSDR "Build RTL-SDR hardware support (auto-detected)" ${LPT_WITH_RTLSDR_DEFAULT})
+if(LPT_WITH_RTLSDR AND NOT RTLSDR_FOUND)
+    message(FATAL_ERROR "LPT_WITH_RTLSDR=ON but librtlsdr was not found via pkg-config")
+endif()
+message(STATUS "lpt: RTL-SDR support: ${LPT_WITH_RTLSDR}")
+
+find_package(Threads REQUIRED)
 
 # ── lpt: SDL2 native display ──────────────────────────────────────────────────
-if(RTLSDR_FOUND AND SDL2_FOUND)
+if(LPT_WITH_RTLSDR AND SDL2_FOUND)
     set(LPT_SOURCES
         src/main.cpp
         src/radio/rtlsdr.cpp
@@ -47,50 +65,46 @@ if(RTLSDR_FOUND AND SDL2_FOUND)
         ${RTLSDR_LIBRARIES}
         ${SDL2_LIBRARIES}
         ${CMAKE_DL_LIBS}
+        Threads::Threads
     )
 
     target_compile_options(lpt PRIVATE -Wall -Wextra -O2)
 else()
-    message(STATUS "librtlsdr or SDL2 not found — skipping lpt target")
+    message(STATUS "lpt (SDL2 map) needs LPT_WITH_RTLSDR and SDL2 — skipping lpt target")
 endif()
 
-# ── lpt-web: HTTP server mode (no SDL2 required) ─────────────────────────────
-if(RTLSDR_FOUND)
-    set(LPT_WEB_SOURCES
-        src/main-web.cpp
-        src/web/server.cpp
-        src/radio/rtlsdr.cpp
-        src/radio/ring_buffer.cpp
-        src/dsp/mag.cpp
-        src/dsp/preamble.cpp
-        src/dsp/demod.cpp
-        src/decoder/modes.cpp
-        src/decoder/crc.cpp
-        src/decoder/cpr.cpp
-        src/decoder/altitude.cpp
-        src/decoder/velocity.cpp
-        src/decoder/callsign.cpp
-        src/decoder/surface.cpp
-        src/tracker/aircraft_table.cpp
-    )
-
-    add_executable(lpt-web ${LPT_WEB_SOURCES})
-
-    target_include_directories(lpt-web PRIVATE
-        src
-        ${VENDOR_DIR}
-        ${RTLSDR_INCLUDE_DIRS}
-    )
-
-    target_link_libraries(lpt-web PRIVATE
-        ${RTLSDR_LIBRARIES}
-        ${CMAKE_DL_LIBS}
-    )
-
-    target_compile_options(lpt-web PRIVATE -Wall -Wextra -O2)
-else()
-    message(STATUS "librtlsdr not found — skipping lpt-web target")
+# ── lpt-web: HTTP server mode (always built; RTL-SDR optional) ───────────────
+set(LPT_WEB_SOURCES
+    src/main-web.cpp
+    src/web/server.cpp
+    src/radio/ring_buffer.cpp
+    src/dsp/mag.cpp
+    src/dsp/preamble.cpp
+    src/dsp/demod.cpp
+    src/decoder/modes.cpp
+    src/decoder/crc.cpp
+    src/decoder/cpr.cpp
+    src/decoder/altitude.cpp
+    src/decoder/velocity.cpp
+    src/decoder/callsign.cpp
+    src/decoder/surface.cpp
+    src/tracker/aircraft_table.cpp
+)
+if(LPT_WITH_RTLSDR)
+    list(APPEND LPT_WEB_SOURCES src/radio/rtlsdr.cpp)
 endif()
+
+add_executable(lpt-web ${LPT_WEB_SOURCES})
+
+target_include_directories(lpt-web PRIVATE src ${VENDOR_DIR})
+target_link_libraries(lpt-web PRIVATE Threads::Threads ${CMAKE_DL_LIBS})
+if(LPT_WITH_RTLSDR)
+    target_compile_definitions(lpt-web PRIVATE LPT_WITH_RTLSDR=1)
+    target_include_directories(lpt-web PRIVATE ${RTLSDR_INCLUDE_DIRS})
+    target_link_libraries(lpt-web PRIVATE ${RTLSDR_LIBRARIES})
+endif()
+
+target_compile_options(lpt-web PRIVATE -Wall -Wextra -O2)
 
 # ── Tests ──────────────────────────────────────
 enable_testing()

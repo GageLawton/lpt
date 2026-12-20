@@ -14,7 +14,9 @@
 #include <unordered_map>
 
 #include "types.h"
+#ifdef LPT_WITH_RTLSDR
 #include "radio/rtlsdr.h"
+#endif
 #include "radio/ring_buffer.h"
 #include "dsp/mag.h"
 #include "dsp/preamble.h"
@@ -306,10 +308,12 @@ static void dsp_thread_fn()
     }
 }
 
+#ifdef LPT_WITH_RTLSDR
 static void radio_cb(const uint8_t* buf, uint32_t len)
 {
     if (!rb_push(&g_ring, buf, len)) g_stats.buf_overflows.fetch_add(1, std::memory_order_relaxed);
 }
+#endif
 
 static void print_usage(const char* prog)
 {
@@ -421,6 +425,7 @@ int main(int argc, char* argv[])
             fclose(f);
         });
     } else {
+#ifdef LPT_WITH_RTLSDR
         if (rtlsdr_init(ADSB_FREQ_HZ, ADSB_SAMPLE_RATE, g_gain_tenth_db) < 0) {
             fprintf(stderr, "rtlsdr_init failed — is an RTL-SDR dongle attached?\n");
             fprintf(stderr, "Tip: use --replay <file> to run without hardware.\n");
@@ -430,16 +435,26 @@ int main(int argc, char* argv[])
             return 1;
         }
         radio_thread = std::thread([]() { rtlsdr_start(radio_cb); });
+#else
+        fprintf(stderr, "lpt-web was built without RTL-SDR support (LPT_WITH_RTLSDR=OFF).\n");
+        fprintf(stderr, "Use --replay <file>, or rebuild with librtlsdr installed.\n");
+        g_running = false;
+        dsp_thread.join();
+        watcher.join();
+        return 1;
+#endif
     }
 
     server_run(cfg, g_table_mutex, g_stats);
 
     g_running = false;
     watcher.join();
+#ifdef LPT_WITH_RTLSDR
     if (replay_path.empty()) {
         rtlsdr_stop();
         rtlsdr_close();
     }
+#endif
     if (radio_thread.joinable()) radio_thread.join();
     dsp_thread.join();
     return 0;
