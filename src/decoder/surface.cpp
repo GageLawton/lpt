@@ -1,29 +1,25 @@
 #include "surface.h"
 #include "cpr.h"
 
-// ME bit layout for TC 5-8 (surface position), 56 bits total:
+// ME bit layout for TC 5-8 (surface position), 56 bits, numbered 1-56 MSB first:
 //   bits  1- 5: TC (5-8)
-//   bits  6-12: MOV (7-bit movement / speed code)
-//   bit  13: S  (ground track / heading status)
-//   bit  14: T/H (0=ground track, 1=magnetic heading)
-//   bits 15-21: HDG (7-bit value, 128 steps → 360°)
-//   bit  22: F  (CPR odd/even flag)
+//   bits  6-12: MOV (7-bit movement / ground speed code)
+//   bit  13   : S   (ground track status, 1 = valid)
+//   bits 14-20: TRK (7-bit ground track, 360/128 degree steps)
+//   bit  21   : T   (time sync)
+//   bit  22   : F   (CPR odd/even flag)
 //   bits 23-39: LAT-CPR (17 bits)
 //   bits 40-56: LON-CPR (17 bits)
 //
-// In bytes (me[0..6], MSB-first):
+// In bytes (me[0..6], MSB first):
 //   me[0]: TC[4:0] | MOV[6:4]
-//   me[1]: MOV[3:0] | S | T/H | HDG[6:5]
-//   me[2]: HDG[4:0] | F | LAT[16:15]
-//   me[3]: LAT[15:8]
-//   me[4]: LAT[7:0]   (LAT-CPR low 8 bits, but note: LAT is 17 bits total)
-//   me[5]: LON[16:9]
-//   me[6]: LON[8:1]   + LON[0] in me[4] bit 0 / me[5] msb arrangement
-//
-// Verified against pyModeS surface_position() bit indices (0-indexed MSB-first):
-//   F    = mb[21]        → me[2] bit 2 (counting from LSB) = (me[2] >> 2) & 1
-//   LAT  = mb[22:39]     → same formula as TC 9-18
-//   LON  = mb[39:56]     → same formula as TC 9-18
+//   me[1]: MOV[3:0] | S | TRK[6:4]
+//   me[2]: TRK[3:0] | T | F | LAT[16:15]
+//   me[3]: LAT[14:7]
+//   me[4]: LAT[6:0] | LON[16]
+//   me[5]: LON[15:8]
+//   me[6]: LON[7:0]
+// The F/LAT/LON positions are the same as in airborne position (TC 9-18).
 
 // Movement code → approximate ground speed in knots
 static float mov_to_kt(uint8_t mov)
@@ -43,7 +39,7 @@ bool surface_decode(const uint8_t* me, double ref_lat, double ref_lon, SurfacePo
 {
     uint8_t mov        = ((me[0] & 0x07) << 4) | (me[1] >> 4);
     uint8_t hdg_status = (me[1] >> 3) & 1;
-    uint8_t hdg_raw    = ((me[1] & 0x03) << 5) | (me[2] >> 3);
+    uint8_t hdg_raw    = ((me[1] & 0x07) << 4) | (me[2] >> 4);
 
     int      odd     = (me[2] >> 2) & 1;
     uint32_t lat_cpr = ((uint32_t)(me[2] & 0x03) << 15) | ((uint32_t)me[3] << 7) | (me[4] >> 1);
