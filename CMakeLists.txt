@@ -103,7 +103,8 @@ add_test(NAME test_callsign COMMAND test_callsign)
 foreach(test test_crc test_cpr test_demod)
     add_executable(${test} tests/${test}.cpp src/decoder/crc.cpp
                                              src/decoder/cpr.cpp
-                                             src/dsp/demod.cpp)
+                                             src/dsp/demod.cpp
+                                             src/dsp/preamble.cpp)
     target_include_directories(${test} PRIVATE src)
     target_compile_options(${test} PRIVATE -Wall -Wextra -O2)
     add_test(NAME ${test} COMMAND ${test})
@@ -139,6 +140,10 @@ target_include_directories(test_modes PRIVATE src)
 target_compile_options(test_modes PRIVATE -Wall -Wextra -O2)
 
 add_test(NAME test_modes COMMAND test_modes)
+add_executable(test_squawk tests/test_squawk.cpp src/decoder/crc.cpp)
+target_include_directories(test_squawk PRIVATE src)
+target_compile_options(test_squawk PRIVATE -Wall -Wextra -O2)
+add_test(NAME test_squawk COMMAND test_squawk)
 add_executable(test_mag tests/test_mag.cpp src/dsp/mag.cpp)
 target_include_directories(test_mag PRIVATE src)
 target_compile_options(test_mag PRIVATE -Wall -Wextra -O2)
