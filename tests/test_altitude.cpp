@@ -3,45 +3,53 @@
 #include <climits>
 #include "decoder/altitude.h"
 
+// altitude_decode_gillham takes the 12-bit ME altitude field (ME bits 9-20):
+//   C1 A1 C2 A2 C4 A4 B1 Q B2 D2 B4 D4
+// Expected values below match pyModeS (altcode / gray2alt) and dump1090
+// (ModeAToModeC), which agree on all 4096 codes.
+
 int main()
 {
-    // Q-bit path: 10000 ft  (raw=912, n=448, 448*25-1200=10000)
-    assert(altitude_decode_gillham(912) == 10000);
+    // ── Q=1: 25 ft binary, alt = 25*N - 1000, N = field without the Q bit ──
 
-    // Q-bit path: 0 ft  (raw=112, n=48, 48*25-1200=0)
-    assert(altitude_decode_gillham(112) == 0);
+    // pyModeS reference frame 8D40621D58C382D690C8AC2863A7: ME bytes C3 82
+    // → field 0xC38 → FL380.
+    assert(altitude_decode_gillham(0xC38) == 38000);
 
-    // Q-bit path: -1025 ft  (raw=30, n=7, 7*25-1200=-1025)
-    assert(altitude_decode_gillham(30) == -1025);
+    // N=440: 888 = ((440 & 0x7F0) << 1) | Q | (440 & 0xF) → 10 000 ft
+    assert(altitude_decode_gillham(888) == 10000);
+    assert(altitude_decode_gillham(0x390) == 10200);
 
-    // Q-bit path: -1200 ft  (raw=16, n=0, 0*25-1200=-1200)
-    assert(altitude_decode_gillham(16) == -1200);
+    // DF20 pyModeS frame A02014B400000000000000F9D514: 13-bit AC 0x14B4 with
+    // the M bit removed → 0xA74 → 32 300 ft.
+    assert(altitude_decode_gillham(0xA74) == 32300);
 
-    // Gillham Gray-code path: raw=0 → D100==0 → invalid
-    assert(altitude_decode_gillham(0) == INT32_MIN);
+    // Bottom of the range: N=0 → -1000 ft; N=14 → -650 ft
+    assert(altitude_decode_gillham(0x10) == -1000);
+    assert(altitude_decode_gillham(0x1E) == -650);
+    assert(altitude_decode_gillham(0x70) == 200);
 
-    // Gillham Gray-code path: raw=641 → D500=2,D100=1 → -200 ft
-    // bit layout: A2=bit9, A4=bit7, D4=bit0 set; Q=bit4=0
-    // grayC=0, grayA=3→D500=2; grayB=0, grayD=1→D100=1; D500 even, no flip
-    assert(altitude_decode_gillham(641) == -200);
+    // All ones: N=2047 → 50 175 ft. Bits above the 12-bit field are ignored.
+    assert(altitude_decode_gillham(0xFFF) == 50175);
+    assert(altitude_decode_gillham(0x1FFF) == 50175);
+    assert(altitude_decode_gillham(0xFF0) == 49800);
 
-    // Gillham Gray-code path: raw=7 → D100==5 → invalid
-    // grayB=1, grayD=3 → gray_to_bin(7)=5; D100==5 → INT32_MIN
-    assert(altitude_decode_gillham(7) == INT32_MIN);
+    // ── Q=0: Gillham Gray code, 100 ft steps ──
+    assert(altitude_decode_gillham(0x080) == -1200); // C4
+    assert(altitude_decode_gillham(0x200) == -1000); // C2
+    assert(altitude_decode_gillham(0x20A) == 0);
+    assert(altitude_decode_gillham(0xA0A) == 100);
+    assert(altitude_decode_gillham(0x828) == 1200);
+    assert(altitude_decode_gillham(0x220) == 2500);
+    assert(altitude_decode_gillham(0x362) == 10000);
+    assert(altitude_decode_gillham(0x603) == 31500);
 
-    // M-bit set (bit 6 of the 13-bit raw) without Q — Gray-code path collapses
-    // to all-zero D500/D100 and the D100==0 check returns INT32_MIN.
-    assert(altitude_decode_gillham(0x40) == INT32_MIN);
-
-    // All-ones (0x1FFF, 13-bit max): Q=1, so this is a 25 ft-encoded altitude.
-    // It must decode to a value inside the representable Mode S altitude range
-    // (never wrap or overflow), and decoding must be deterministic.
-    {
-        int32_t result = altitude_decode_gillham(0x1FFF);
-        assert(result != INT32_MIN);
-        assert(result >= -1300 && result <= 126750);
-        assert(altitude_decode_gillham(0x1FFF) == result);
-    }
+    // Invalid Gillham codes: no C bits set (100 ft Gray = 0), or 100 ft Gray
+    // decoding to 5/6 (C1+C4).
+    assert(altitude_decode_gillham(0x000) == INT32_MIN);
+    assert(altitude_decode_gillham(0x040) == INT32_MIN);
+    assert(altitude_decode_gillham(0x007) == INT32_MIN);
+    assert(altitude_decode_gillham(0x880) == INT32_MIN);
 
     printf("test_altitude: all tests passed\n");
     return 0;
