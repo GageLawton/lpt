@@ -70,9 +70,21 @@ jobs:
 
       - name: Collect coverage
         run: |
-          lcov --capture --directory build --output-file coverage.info
-          lcov --remove coverage.info '/usr/*' '*/tests/*' --output-file coverage.info
-          lcov --list coverage.info
+          lcov --version
+          run_lcov() {
+            if ! "$@" > lcov.log 2>&1; then
+              cat lcov.log
+              grep -iE 'error|warning' lcov.log | tail -5 | while read -r l; do echo "::error::$l"; done
+              return 1
+            fi
+            cat lcov.log
+          }
+          # Exclude external and vendored headers before lcov checks their records.
+          run_lcov lcov --capture --directory build --base-directory "$GITHUB_WORKSPACE" --no-external \
+            --exclude "$GITHUB_WORKSPACE/vendor/*" \
+            --exclude "$GITHUB_WORKSPACE/tests/*" \
+            --output-file coverage.info
+          run_lcov lcov --list coverage.info
 
       - name: Upload to Codecov
         uses: codecov/codecov-action@v4
