@@ -77,6 +77,7 @@ endif()
 set(LPT_WEB_SOURCES
     src/main-web.cpp
     src/web/server.cpp
+    src/source/iq_source.cpp
     src/radio/ring_buffer.cpp
     src/dsp/mag.cpp
     src/dsp/preamble.cpp

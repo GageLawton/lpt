@@ -87,19 +87,26 @@ void server_run(const ServerConfig& cfg, std::mutex& table_mutex, WebStats& stat
                 uint64_t t0        = stats.start_ms.load();
                 uint64_t uptime_ms = (t0 > 0 && now_ms > t0) ? now_ms - t0 : 0;
 
-                std::string label_esc = json_escape(cfg.receiver_label);
-                char        hdr[512];
+                std::string label_esc  = json_escape(cfg.receiver_label);
+                std::string source_esc = json_escape(cfg.source);
+                // DSP-only counters are null when the source has no DSP (net).
+                char crc_fail[16] = "null", buf_ovf[16] = "null", buf_fill[16] = "null";
+                if (cfg.dsp_stats) {
+                    snprintf(crc_fail, sizeof(crc_fail), "%u", stats.crc_fail_last_sec.load());
+                    snprintf(buf_ovf, sizeof(buf_ovf), "%u", stats.buf_overflows.load());
+                    snprintf(buf_fill, sizeof(buf_fill), "%u", stats.buf_fill_pct.load());
+                }
+                char hdr[1024];
                 snprintf(hdr, sizeof(hdr),
                          "{\"receiver\":{\"lat\":%.6f,\"lon\":%.6f,\"label\":\"%s\"},"
-                         "\"stats\":{\"msgsTotal\":%llu,\"msgsLastSec\":%u,\"crcFailLastSec\":%u,"
-                         "\"uptimeSec\":%.1f,\"bufOverflows\":%u,\"bufFillPct\":%u},"
+                         "\"stats\":{\"source\":\"%s\",\"msgsTotal\":%llu,\"msgsLastSec\":%u,"
+                         "\"crcFailLastSec\":%s,\"uptimeSec\":%.1f,\"bufOverflows\":%s,"
+                         "\"bufFillPct\":%s},"
                          "\"planes\":[",
-                         cfg.center_lat, cfg.center_lon, label_esc.c_str(),
+                         cfg.center_lat, cfg.center_lon, label_esc.c_str(), source_esc.c_str(),
                          (unsigned long long)stats.msgs_total.load(),
-                         (unsigned int)stats.msgs_last_sec.load(),
-                         (unsigned int)stats.crc_fail_last_sec.load(), uptime_ms / 1000.0,
-                         (unsigned int)stats.buf_overflows.load(),
-                         (unsigned int)stats.buf_fill_pct.load());
+                         (unsigned int)stats.msgs_last_sec.load(), crc_fail, uptime_ms / 1000.0,
+                         buf_ovf, buf_fill);
 
                 std::string event = "data: ";
                 event += hdr;

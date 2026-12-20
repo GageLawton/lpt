@@ -10,6 +10,10 @@ struct ServerConfig {
     double      center_lat     = 0.0;
     double      center_lon     = 0.0;
     std::string receiver_label = "HOME";
+    // Active data source, sent as stats.source: "rtlsdr" | "replay" | "net".
+    std::string source = "rtlsdr";
+    // false → DSP-only stats (crcFailLastSec, bufOverflows, bufFillPct) are sent as null.
+    bool dsp_stats = true;
 };
 
 struct WebStats {

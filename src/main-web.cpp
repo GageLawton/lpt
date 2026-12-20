@@ -12,11 +12,9 @@
 #include <string>
 #include <csignal>
 #include <unordered_map>
+#include <memory>
 
 #include "types.h"
-#ifdef LPT_WITH_RTLSDR
-#include "radio/rtlsdr.h"
-#endif
 #include "radio/ring_buffer.h"
 #include "dsp/mag.h"
 #include "dsp/preamble.h"
@@ -30,11 +28,9 @@
 #include "decoder/surface.h"
 #include "tracker/aircraft_table.h"
 #include "web/server.h"
+#include "source/source.h"
+#include "source/iq_source.h"
 
-static const uint32_t ADSB_FREQ_HZ     = 1090000000U;
-static const uint32_t ADSB_SAMPLE_RATE = 2000000U;
-
-static RingBuffer        g_ring;
 static std::atomic<bool> g_running {true};
 static std::mutex        g_table_mutex;
 static WebStats          g_stats;
@@ -64,7 +60,8 @@ static uint16_t decode_mode_a(uint16_t id)
     return (uint16_t)(A * 1000 + B * 100 + C * 10 + D);
 }
 
-static void dsp_thread_fn()
+// DspLoopFn for IqSource (rtlsdr, replay): decode IQ from ring into the table.
+static void dsp_thread_fn(RingBuffer& ring, const std::atomic<bool>& running, SourceContext& ctx)
 {
     struct CprEntry {
         uint32_t lat_even {0}, lon_even {0};
@@ -85,7 +82,7 @@ static void dsp_thread_fn()
     uint32_t msgs_this_sec     = 0;
     uint32_t crc_fail_this_sec = 0;
 
-    while (g_running) {
+    while (running) {
         // Evict stale CPR cache entries every ~5 s
         {
             static uint64_t last_purge = 0;
@@ -99,7 +96,7 @@ static void dsp_thread_fn()
             }
         }
 
-        uint32_t got = rb_pop(&g_ring, raw.data(), CHUNK);
+        uint32_t got = rb_pop(&ring, raw.data(), CHUNK);
         if (got < 32) {
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
             continue;
@@ -295,7 +292,7 @@ static void dsp_thread_fn()
             g_stats.msgs_total.fetch_add(msgs_this_sec);
             g_stats.crc_fail_last_sec.store(crc_fail_this_sec);
             // Sample ring buffer fill level (percent)
-            uint32_t avail = rb_available(&g_ring);
+            uint32_t avail = rb_available(&ring);
             g_stats.buf_fill_pct.store((uint32_t)(avail * 100u / RING_BUFFER_SIZE));
             msgs_this_sec     = 0;
             crc_fail_this_sec = 0;
@@ -303,29 +300,60 @@ static void dsp_thread_fn()
 
             // Expire stale aircraft entries
             std::lock_guard<std::mutex> lk(g_table_mutex);
-            table_expire(now, g_timeout_ms);
+            table_expire(now, ctx.timeout_ms);
         }
     }
 }
 
-#ifdef LPT_WITH_RTLSDR
-static void radio_cb(const uint8_t* buf, uint32_t len)
+static const char* default_source()
 {
-    if (!rb_push(&g_ring, buf, len)) g_stats.buf_overflows.fetch_add(1, std::memory_order_relaxed);
-}
+#ifdef LPT_WITH_RTLSDR
+    return "rtlsdr";
+#else
+    return "net";
 #endif
+}
 
 static void print_usage(const char* prog)
 {
     printf("Usage: %s [OPTIONS]\n\n", prog);
+    printf("  --source S     Data source: rtlsdr | replay | net (default: %s)\n", default_source());
     printf("  --port N       HTTP server port (default: 8080)\n");
     printf("  --lat DEG      Receiver latitude in decimal degrees (default: 37.7749)\n");
     printf("  --lon DEG      Receiver longitude in decimal degrees (default: -122.4194)\n");
     printf("  --label STR    Receiver label shown on scope (default: HOME)\n");
     printf("  --gain N       RTL-SDR gain in tenths of dB, e.g. 496 = 49.6 dB (default: auto)\n");
     printf("  --timeout MS   Aircraft expiry window in milliseconds (default: 60000)\n");
-    printf("  --replay FILE  Replay raw IQ capture file instead of live hardware\n");
+    printf("  --replay FILE  Replay raw IQ capture file (implies --source replay)\n");
     printf("  --help         Print this message and exit\n");
+}
+
+// Build the source named by --source. Prints why and returns nullptr when the
+// source is unknown or not available in this build.
+static std::unique_ptr<Source> make_source(const std::string& kind, const std::string& replay_path)
+{
+    if (kind == "replay") {
+        if (replay_path.empty()) {
+            fprintf(stderr, "--source replay needs --replay FILE\n");
+            return nullptr;
+        }
+        return std::make_unique<ReplaySource>(dsp_thread_fn, replay_path);
+    }
+    if (kind == "rtlsdr") {
+#ifdef LPT_WITH_RTLSDR
+        return std::make_unique<RtlSdrSource>(dsp_thread_fn, g_gain_tenth_db);
+#else
+        fprintf(stderr, "lpt-web was built without RTL-SDR support (LPT_WITH_RTLSDR=OFF).\n");
+        fprintf(stderr, "Use --source net or --replay <file>, or rebuild with librtlsdr.\n");
+        return nullptr;
+#endif
+    }
+    if (kind == "net") {
+        fprintf(stderr, "--source net is not implemented yet.\n");
+        return nullptr;
+    }
+    fprintf(stderr, "Unknown --source '%s' (expected rtlsdr, replay or net)\n", kind.c_str());
+    return nullptr;
 }
 
 int main(int argc, char* argv[])
@@ -335,6 +363,7 @@ int main(int argc, char* argv[])
     cfg.center_lon     = -122.4194;
     cfg.receiver_label = "HOME";
     std::string replay_path;
+    std::string source_kind; // empty → replay if --replay given, else default_source()
 
     for (int i = 1; i < argc; i++) {
         std::string arg = argv[i];
@@ -364,6 +393,9 @@ int main(int argc, char* argv[])
             } else if (arg == "--replay") {
                 replay_path = argv[++i];
                 continue;
+            } else if (arg == "--source") {
+                source_kind = argv[++i];
+                continue;
             }
         }
         fprintf(stderr, "Unknown option: %s\n", arg.c_str());
@@ -371,16 +403,31 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    if (!replay_path.empty()) {
+        if (source_kind.empty()) source_kind = "replay";
+        if (source_kind != "replay") {
+            fprintf(stderr, "--replay FILE conflicts with --source %s\n", source_kind.c_str());
+            return 1;
+        }
+    }
+    if (source_kind.empty()) source_kind = default_source();
+
+    std::unique_ptr<Source> source = make_source(source_kind, replay_path);
+    if (!source) return 1;
+    cfg.source    = source->name();
+    cfg.dsp_stats = source->stats().dsp;
+
     g_center_lat = cfg.center_lat;
     g_center_lon = cfg.center_lon;
 
     printf("lpt-web — ADS-B Browser Tracker\n");
     printf("Receiver : %.4f, %.4f (%s)\n", cfg.center_lat, cfg.center_lon,
            cfg.receiver_label.c_str());
+    printf("Source   : %s\n", source->name());
+    if (!replay_path.empty()) printf("Replay   : %s\n", replay_path.c_str());
     printf("Web UI   : http://localhost:%d\n", cfg.port);
     printf("Timeout  : %u ms\n", g_timeout_ms);
 
-    rb_init(&g_ring);
     g_stats.start_ms.store(now_ms());
 
     static volatile sig_atomic_t g_got_signal = 0;
@@ -392,8 +439,8 @@ int main(int argc, char* argv[])
     sigaction(SIGINT, &sa, nullptr);
     sigaction(SIGTERM, &sa, nullptr);
 
-    std::thread dsp_thread(dsp_thread_fn);
-    std::thread radio_thread;
+    SourceContext ctx {g_table_mutex, g_stats, cfg.center_lat, cfg.center_lon, g_timeout_ms};
+    if (!source->start(ctx)) return 1;
 
     std::thread watcher([]() {
         while (!g_got_signal && g_running)
@@ -402,60 +449,10 @@ int main(int argc, char* argv[])
         server_stop();
     });
 
-    if (!replay_path.empty()) {
-        printf("Replay   : %s\n", replay_path.c_str());
-        radio_thread = std::thread([&replay_path]() {
-            FILE* f = fopen(replay_path.c_str(), "rb");
-            if (!f) {
-                perror("replay: fopen");
-                g_running = false;
-                server_stop();
-                return;
-            }
-            std::vector<uint8_t> buf(262144);
-            while (g_running) {
-                size_t n = fread(buf.data(), 1, buf.size(), f);
-                if (n == 0) {
-                    rewind(f);
-                    continue;
-                }
-                rb_push(&g_ring, buf.data(), (uint32_t)n);
-                std::this_thread::sleep_for(std::chrono::milliseconds(130));
-            }
-            fclose(f);
-        });
-    } else {
-#ifdef LPT_WITH_RTLSDR
-        if (rtlsdr_init(ADSB_FREQ_HZ, ADSB_SAMPLE_RATE, g_gain_tenth_db) < 0) {
-            fprintf(stderr, "rtlsdr_init failed — is an RTL-SDR dongle attached?\n");
-            fprintf(stderr, "Tip: use --replay <file> to run without hardware.\n");
-            g_running = false;
-            dsp_thread.join();
-            watcher.join();
-            return 1;
-        }
-        radio_thread = std::thread([]() { rtlsdr_start(radio_cb); });
-#else
-        fprintf(stderr, "lpt-web was built without RTL-SDR support (LPT_WITH_RTLSDR=OFF).\n");
-        fprintf(stderr, "Use --replay <file>, or rebuild with librtlsdr installed.\n");
-        g_running = false;
-        dsp_thread.join();
-        watcher.join();
-        return 1;
-#endif
-    }
-
     server_run(cfg, g_table_mutex, g_stats);
 
     g_running = false;
     watcher.join();
-#ifdef LPT_WITH_RTLSDR
-    if (replay_path.empty()) {
-        rtlsdr_stop();
-        rtlsdr_close();
-    }
-#endif
-    if (radio_thread.joinable()) radio_thread.join();
-    dsp_thread.join();
+    source->stop(); // stop feeder → join → close input → join DSP
     return 0;
 }
