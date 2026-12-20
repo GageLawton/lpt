@@ -1,6 +1,6 @@
 # lpt — ADS-B Plane Tracker
 
-Real-time aircraft tracking in C++ with selectable data sources. The project is designed to support both decoded aircraft data pulled from an internet service and live ADS-B reception with an RTL-SDR dongle. It also supports replaying a recorded radio capture for development and testing.
+Real-time aircraft tracking in C++ with selectable data sources. The project is designed to support both decoded aircraft data pulled from an internet service and live ADS-B reception with an RTL-SDR dongle. It also supports replaying a recorded radio capture for development and testing. The radio path is written from scratch: no GNU Radio, no dump1090.
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE) [![CI](https://github.com/GageLawton/lpt/actions/workflows/ci.yml/badge.svg)](https://github.com/GageLawton/lpt/actions/workflows/ci.yml) [![codecov](https://codecov.io/gh/GageLawton/lpt/branch/main/graph/badge.svg)](https://codecov.io/gh/GageLawton/lpt)
 
@@ -16,7 +16,7 @@ lpt is intended to let the user choose where aircraft data comes from:
 
 Whichever live source is selected, the design feeds a common aircraft-state table and then the existing displays. The internet source provides decoded aircraft reports, so it joins after the radio decoding stage; it does not pretend to provide raw IQ or pass through the local Mode S decoder.
 
-The current implementation supports the RTL-SDR path and IQ replay. The internet-feed adapter and source-selection interface are design goals and are not implemented yet.
+The current code implements the RTL-SDR path and IQ replay, but neither is yet verified against real hardware or known-good captures (see the status table). The internet-feed adapter and the `--source` selection flag are design goals and are not implemented yet. Today `lpt` and `lpt-web` use RTL-SDR by default and IQ replay when `--replay FILE` is given.
 
 ### Proposed data flow
 
@@ -43,21 +43,21 @@ Choose one live source ─┤
                                      HTTP + SSE stream
 ```
 
-The initial source-selection design is **one source at a time**. Both live sources should expose the same normalized aircraft fields to the tracker and displays. A provider adapter will translate the chosen service's response into that shared state. This keeps the UI independent of the source and leaves room for a later combined-source mode if needed.
+The initial source-selection design is **one source at a time**, chosen with a planned `--source rtlsdr|replay|net` flag (today `--replay FILE` is the only selector). Both live sources should expose the same normalized aircraft fields to the tracker and displays. A provider adapter will translate the chosen service's response into that shared state. This keeps the UI independent of the source and leaves room for a later combined-source mode if needed.
 
 ## Data-source plan
 
 | Source | What it supplies | Requirements | Status |
 | --- | --- | --- | --- |
 | Internet ADS-B service | Already-decoded aircraft reports | Internet connection; a compatible service and its access terms | Planned |
-| RTL-SDR | Raw 1090 MHz radio samples, decoded by lpt | RTL2832U-compatible USB dongle and antenna | Implemented |
-| IQ replay | Recorded raw radio samples, decoded by lpt | Capture file | Implemented |
+| RTL-SDR | Raw 1090 MHz radio samples, decoded by lpt | RTL2832U-compatible USB dongle and antenna | Implemented, not yet hardware-verified |
+| IQ replay | Recorded raw radio samples, decoded by lpt | Capture file | Implemented, not yet verified against known-good captures |
 
 For internet mode, the source adapter will be responsible for fetching and parsing the provider's data, handling unavailable/stale responses, and mapping fields such as aircraft identifier, position, altitude, speed, heading, vertical speed, and last-update time into the common aircraft state. The specific provider, credentials (if any), refresh interval, and geographic query options remain to be chosen. Internet-feed use is subject to provider availability, rate limits, and terms.
 
 ## Hardware setup (RTL-SDR mode only)
 
-No SDR hardware is needed for internet-feed mode or IQ replay. For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
+No SDR hardware is needed at runtime for internet-feed mode or IQ replay. At build time, however, `lpt-web` currently still requires `librtlsdr` and `pkg-config`, because CMake requires them unconditionally; making `librtlsdr` optional is planned work. For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
 
 - **RTL-SDR Blog V3 / V4** — good sensitivity, 1090 MHz SMA connector
 - **Nooelec NESDR Smart** — budget option
@@ -110,7 +110,8 @@ Expected output includes: `Found 1 device(s)`.
 
 - CMake 3.16+
 - C++17 compiler
-- `librtlsdr` for live RTL-SDR reception
+- `pkg-config` (required to configure the project)
+- `librtlsdr` for live RTL-SDR reception (currently also required to build `lpt-web`, even for replay or future internet mode)
 - SDL2 for the native desktop display
 
 ## Web display (lpt-web)
@@ -136,8 +137,12 @@ Current options:
 - `--lat DEG` — receiver latitude in decimal degrees (default: 37.7749)
 - `--lon DEG` — receiver longitude in decimal degrees (default: -122.4194)
 - `--label STR` — receiver label shown on the scope header (default: HOME)
+- `--gain N` — RTL-SDR gain in tenths of a dB, e.g. `496` = 49.6 dB (default: auto AGC)
+- `--timeout MS` — aircraft expiry window in milliseconds (default: 60000)
 - `--replay FILE` — replay a raw IQ capture instead of using live hardware
 - `--help` — print help and exit
+
+Planned: `--source rtlsdr|replay|net` to select the data source explicitly.
 
 Open `http://localhost:<port>` in a browser.
 
@@ -165,8 +170,8 @@ Open `http://localhost:<port>` in a browser.
       "hdg": 275.0,
       "vs": -640,
       "msgsRx": 17,
-      "firstSeenMs": 1700000100000,
-      "lastSeenMs": 1700000347000,
+      "firstSeenMs": 12000,
+      "lastSeenMs": 259000,
       "trail": [{ "lat": 37.6200, "lon": -122.3750 }]
     }
   ]
@@ -183,6 +188,7 @@ Open `http://localhost:<port>` in a browser.
 | `planes[].spd` | float | Ground speed in knots |
 | `planes[].hdg` | float | Heading in degrees (0–360, true north) |
 | `planes[].vs` | int | Vertical speed in feet/minute (positive = climbing) |
+| `planes[].firstSeenMs`, `lastSeenMs` | int | Monotonic milliseconds since boot (steady clock), not Unix epoch time |
 | `planes[].trail` | array | Recent position fixes, oldest first |
 
 ## Native display (lpt)
