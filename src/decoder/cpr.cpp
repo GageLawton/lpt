@@ -68,7 +68,7 @@ bool cpr_decode_local(uint32_t lat_cpr, uint32_t lon_cpr, int odd, double ref_la
                       double* lat_out, double* lon_out, bool surface)
 {
     const double scale = 1.0 / 131072.0;
-    // Surface CPR uses 90° zone range; airborne uses 360°
+    // Surface CPR spans 90° (both latitude and longitude zones); airborne 360°
     const double zone = surface ? 90.0 : 360.0;
     double       dLat = odd ? zone / 59.0 : zone / 60.0;
 
@@ -78,7 +78,7 @@ bool cpr_decode_local(uint32_t lat_cpr, uint32_t lon_cpr, int odd, double ref_la
 
     int    nl_val = nl(lat);
     int    ni     = (nl_val - odd) > 1 ? (nl_val - odd) : 1;
-    double dLon   = 360.0 / ni;
+    double dLon   = zone / ni;
 
     double rlon = (double)lon_cpr * scale;
     int    m    = (int)floor(ref_lon / dLon) + (int)floor(mod(ref_lon, dLon) / dLon - rlon + 0.5);

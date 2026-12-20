@@ -129,6 +129,11 @@ target_include_directories(test_velocity PRIVATE src)
 target_compile_options(test_velocity PRIVATE -Wall -Wextra -O2)
 
 add_test(NAME test_velocity COMMAND test_velocity)
+add_executable(test_surface tests/test_surface.cpp src/decoder/surface.cpp src/decoder/cpr.cpp
+                            src/decoder/modes.cpp src/decoder/crc.cpp)
+target_include_directories(test_surface PRIVATE src)
+target_compile_options(test_surface PRIVATE -Wall -Wextra -O2)
+add_test(NAME test_surface COMMAND test_surface)
 add_executable(test_preamble tests/test_preamble.cpp src/dsp/preamble.cpp)
 target_include_directories(test_preamble PRIVATE src)
 target_compile_options(test_preamble PRIVATE -Wall -Wextra -O2)
