@@ -25,7 +25,7 @@ const LPTSim = (() => {
     get stats()     { return stats;    },
     get RECEIVER()  { return RECEIVER; },
     subscribe(fn)       { subs.add(fn); return () => subs.delete(fn); },
-    setSelected(icao)   { selectedIcao = icao; if (icao) fetch(`/select/${icao}`, { method: "POST" }); notify(); },
+    setSelected(icao)   { selectedIcao = icao; notify(); },
     getSelected()       { return planes.find(p => p.icao === selectedIcao) ?? null; },
   };
 })();

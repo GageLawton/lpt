@@ -95,12 +95,6 @@ void server_run(const ServerConfig& cfg, std::mutex& table_mutex, WebStats& stat
             });
     });
 
-    // Aircraft selection — client POSTs when user clicks a blip
-    svr.Post(R"(/select/([0-9A-Fa-f]+))",
-        [](const httplib::Request&, httplib::Response& res) {
-            res.set_content("ok", "text/plain");
-        });
-
     // Static file handler (catch-all, must be last)
     svr.Get(R"(/(.+))", [&](const httplib::Request& req, httplib::Response& res) {
         std::string path = cfg.web_dir + "/" + req.matches[1].str();
