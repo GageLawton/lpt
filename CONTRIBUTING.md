@@ -53,6 +53,8 @@ This is the fastest way to iterate on the frontend without any C++ compilation o
 
 ## Project structure
 
+For a deeper tour of the pipeline, threading, data model, and interfaces, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ```
 src/
   radio/      — RTL-SDR wrapper + SPSC ring buffer

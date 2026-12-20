@@ -132,7 +132,7 @@ cmake --build build --target lpt-web
 
 ### Architecture
 
-`lpt-web` streams decoded aircraft data from the C++ ADS-B processing pipeline to a browser-based CRT scope using Server-Sent Events (SSE). The pipeline includes RTL-SDR signal capture, DSP processing, Mode S decoding, aircraft tracking, and live browser rendering.
+`lpt-web` streams decoded aircraft data from the C++ ADS-B processing pipeline to a browser-based CRT scope using Server-Sent Events (SSE). The pipeline includes RTL-SDR signal capture, DSP processing, Mode S decoding, aircraft tracking, and live browser rendering. For module-by-module detail, thread model, and the full SSE schema, see [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ### SSE event format
 
