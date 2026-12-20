@@ -91,10 +91,8 @@ int main()
         // Altitude
         uint16_t alt_raw = ((uint16_t)(me[1] & 0xFF) << 4) | (me[2] >> 4);
         int32_t  alt     = altitude_decode_gillham(alt_raw);
-        // Should decode to a valid altitude (not INT32_MIN)
-        assert(alt != INT32_MIN);
-        // Expect roughly 38000 ft (FL380)
-        assert(alt > 30000 && alt < 45000);
+        // pyModeS: 38 000 ft (FL380), Q=1 25 ft encoding
+        assert(alt == 38000);
     }
 
     // ── TC 19: airborne velocity (subtype 1) ──────────────────────────────
