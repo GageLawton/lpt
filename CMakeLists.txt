@@ -33,6 +33,20 @@ message(STATUS "lpt: RTL-SDR support: ${LPT_WITH_RTLSDR}")
 
 find_package(Threads REQUIRED)
 
+# OpenSSL 3 enables https:// URLs for --source net (cpp-httplib needs >= 3.0).
+# Without it lpt-web still builds; only http:// feed URLs work.
+find_package(OpenSSL 3.0 QUIET)
+if(OpenSSL_FOUND)
+    set(LPT_WITH_OPENSSL_DEFAULT ON)
+else()
+    set(LPT_WITH_OPENSSL_DEFAULT OFF)
+endif()
+option(LPT_WITH_OPENSSL "HTTPS support for the internet feed (auto-detected)" ${LPT_WITH_OPENSSL_DEFAULT})
+if(LPT_WITH_OPENSSL AND NOT OpenSSL_FOUND)
+    message(FATAL_ERROR "LPT_WITH_OPENSSL=ON but OpenSSL >= 3.0 was not found")
+endif()
+message(STATUS "lpt: HTTPS (OpenSSL) for --source net: ${LPT_WITH_OPENSSL}")
+
 # ── lpt: SDL2 native display ──────────────────────────────────────────────────
 if(LPT_WITH_RTLSDR AND SDL2_FOUND)
     set(LPT_SOURCES
@@ -78,6 +92,9 @@ set(LPT_WEB_SOURCES
     src/main-web.cpp
     src/web/server.cpp
     src/source/iq_source.cpp
+    src/source/net_source.cpp
+    src/source/readsb.cpp
+    src/source/json.cpp
     src/radio/ring_buffer.cpp
     src/dsp/mag.cpp
     src/dsp/preamble.cpp
@@ -103,6 +120,10 @@ if(LPT_WITH_RTLSDR)
     target_compile_definitions(lpt-web PRIVATE LPT_WITH_RTLSDR=1)
     target_include_directories(lpt-web PRIVATE ${RTLSDR_INCLUDE_DIRS})
     target_link_libraries(lpt-web PRIVATE ${RTLSDR_LIBRARIES})
+endif()
+if(LPT_WITH_OPENSSL)
+    target_compile_definitions(lpt-web PRIVATE CPPHTTPLIB_OPENSSL_SUPPORT)
+    target_link_libraries(lpt-web PRIVATE OpenSSL::SSL OpenSSL::Crypto)
 endif()
 
 target_compile_options(lpt-web PRIVATE -Wall -Wextra -O2)
@@ -198,3 +219,16 @@ add_executable(test_e2e_decode
 target_include_directories(test_e2e_decode PRIVATE src)
 target_compile_options(test_e2e_decode PRIVATE -Wall -Wextra -O2)
 add_test(NAME test_e2e_decode COMMAND test_e2e_decode)
+
+add_executable(test_readsb
+    tests/test_readsb.cpp
+    src/source/readsb.cpp
+    src/source/json.cpp
+    src/source/net_source.cpp
+    src/tracker/aircraft_table.cpp
+)
+target_include_directories(test_readsb PRIVATE src ${VENDOR_DIR})
+target_compile_definitions(test_readsb PRIVATE LPT_TEST_DATA_DIR="${CMAKE_SOURCE_DIR}/tests/data")
+target_compile_options(test_readsb PRIVATE -Wall -Wextra -O2)
+target_link_libraries(test_readsb PRIVATE Threads::Threads)
+add_test(NAME test_readsb COMMAND test_readsb)

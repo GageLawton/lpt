@@ -126,6 +126,9 @@ function ScopeClassic({ w = 1280, h = 800 }) {
         <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
           <span style={{ fontSize: 14, fontWeight: 700 }}>◉ LPT — {sim.RECEIVER?.label ?? 'HOME'}</span>
           <span style={{ color: pal.dim }}>ADS-B SCOPE · 1090.000 MHz · 2.0 MS/s</span>
+          <span style={{ color: pal.dim }}>
+            DATA · {sim.stats.source === 'net' ? (sim.stats.provider ?? 'Internet feed') : (sim.stats.source ?? 'RTL-SDR')}
+          </span>
         </div>
         <div style={{ display: 'flex', gap: 18, color: pal.dim }}>
           <span>LOCK <span style={{ color: pal.fg }}>●</span></span>
