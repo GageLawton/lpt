@@ -26,6 +26,7 @@
 #include "decoder/velocity.h"
 #include "decoder/callsign.h"
 #include "decoder/surface.h"
+#include "decoder/squawk.h"
 #include "tracker/aircraft_table.h"
 #include "web/server.h"
 
@@ -47,21 +48,6 @@ static uint64_t now_ms()
     return (uint64_t)duration_cast<milliseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
-// Decode 13-bit Mode A identity field → 4-digit squawk (e.g. 7700).
-// Bit layout (MSB first, ID[12..0]): C1 A1 C2 A2 C4 A4 X B1 D1 B2 D2 B4 D4
-// A digits: A4=bit7, A2=bit9, A1=bit11
-// B digits: B4=bit1, B2=bit3, B1=bit5
-// C digits: C4=bit8, C2=bit10, C1=bit12
-// D digits: D4=bit0, D2=bit2, D1=bit4
-static uint16_t decode_mode_a(uint16_t id)
-{
-    uint8_t A = (((id >> 7) & 1) << 2) | (((id >> 9) & 1) << 1) | ((id >> 11) & 1);
-    uint8_t B = (((id >> 1) & 1) << 2) | (((id >> 3) & 1) << 1) | ((id >> 5) & 1);
-    uint8_t C = (((id >> 8) & 1) << 2) | (((id >> 10) & 1) << 1) | ((id >> 12) & 1);
-    uint8_t D = (((id >> 0) & 1) << 2) | (((id >> 2) & 1) << 1) | ((id >> 4) & 1);
-    return (uint16_t)(A * 1000 + B * 100 + C * 10 + D);
-}
-
 static void dsp_thread_fn()
 {
     struct CprEntry {
@@ -77,7 +63,6 @@ static void dsp_thread_fn()
 
     std::vector<uint8_t> raw(CHUNK);
     std::vector<float>   mag(MAG_LEN);
-    uint8_t              bits[112];
 
     uint64_t sec_start         = now_ms();
     uint32_t msgs_this_sec     = 0;
@@ -107,21 +92,20 @@ static void dsp_thread_fn()
         uint32_t mag_len = got / 2;
         uint32_t pos     = 0;
 
-        while (pos + 16 + 56 * 4 <= mag_len) {
+        // 2 samples per bit: a frame is 16 preamble samples + 56 or 112 bits * 2.
+        while (pos + 16 + 56 * DEMOD_SAMPLES_PER_BIT <= mag_len) {
             int pre = preamble_search(mag.data() + pos, mag_len - pos);
             if (pre < 0) break;
             pos += (uint32_t)pre + 16;
 
-            int nbits = demod_ook(mag.data() + pos, mag_len - pos, bits);
-            if (nbits < 56) {
+            // Frame length comes from the DF field (DF >= 16 → 112 bits), not
+            // from how many samples are left in the buffer.
+            uint8_t raw_bytes[14] = {};
+            uint8_t frame_len     = demod_frame(mag.data() + pos, mag_len - pos, raw_bytes);
+            if (frame_len == 0) {
                 pos++;
                 continue;
             }
-
-            uint8_t frame_len     = (nbits >= 112) ? 14 : 7;
-            uint8_t raw_bytes[14] = {};
-            for (int i = 0; i < frame_len; i++)
-                for (int b = 0; b < 8; b++) raw_bytes[i] |= bits[i * 8 + b] << (7 - b);
 
             // ── DF5 / DF21: surveillance replies carrying Mode A squawk ──
             // These frames use address-parity (AP = ICAO XOR CRC), so
@@ -129,28 +113,29 @@ static void dsp_thread_fn()
             uint8_t raw_df = (raw_bytes[0] >> 3) & 0x1F;
             if (raw_df == 5 || raw_df == 21) {
                 // Recover ICAO: AP = ICAO XOR CRC(payload); ICAO = CRC XOR AP
-                uint32_t crc_val = modes_crc(raw_bytes, frame_len - 3);
-                uint32_t ap      = ((uint32_t)raw_bytes[frame_len - 3] << 16)
-                    | ((uint32_t)raw_bytes[frame_len - 2] << 8)
-                    | (uint32_t)raw_bytes[frame_len - 1];
-                uint32_t icao = crc_val ^ ap;
+                uint32_t icao     = modes_ap_icao(raw_bytes, frame_len);
+                bool     accepted = false;
                 if (icao != 0) {
-                    // ID field: raw_bytes[2] bits[4:0] | raw_bytes[3]
-                    uint16_t id  = ((uint16_t)(raw_bytes[2] & 0x1F) << 8) | raw_bytes[3];
-                    uint16_t sqk = decode_mode_a(id);
-                    if (sqk != 0) {
-                        // Only update existing tracks — DF5/DF21 use AP parity,
-                        // so any recovered ICAO that isn't already known is just noise.
-                        std::lock_guard<std::mutex> lk(g_table_mutex);
-                        if (Aircraft* ac = table_lookup(icao)) {
-                            ac->squawk       = sqk;
-                            ac->last_seen_ms = now_ms();
-                            ac->msgs_rx++;
-                            msgs_this_sec++;
-                        }
+                    // Only update existing tracks — DF5/DF21 use AP parity,
+                    // so any recovered ICAO that isn't already known is just noise.
+                    std::lock_guard<std::mutex> lk(g_table_mutex);
+                    if (Aircraft* ac = table_lookup(icao)) {
+                        accepted     = true;
+                        uint16_t sqk = decode_mode_a(modes_id_field(raw_bytes));
+                        if (sqk != 0) ac->squawk = sqk;
+                        ac->last_seen_ms = now_ms();
+                        ac->msgs_rx++;
+                        msgs_this_sec++;
                     }
                 }
-                pos += (uint32_t)frame_len * 8 * 2;
+                // AP replies can't be CRC-checked, so a false preamble in noise
+                // often "decodes" as DF5/DF21. Only skip past the frame when it
+                // matched a known aircraft; otherwise keep searching from the next
+                // sample, or the noise swallows the real reply right after it.
+                if (accepted)
+                    pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
+                else
+                    pos++;
                 continue;
             }
 
@@ -158,6 +143,12 @@ static void dsp_thread_fn()
             if (!modes_parse(raw_bytes, frame_len, &frame)) {
                 crc_fail_this_sec++;
                 pos++;
+                continue;
+            }
+            // Only DF17/18 carry an ICAO in the clear (modes_parse leaves icao=0
+            // for everything else); never create an ICAO 000000 ghost track.
+            if (frame.icao == 0) {
+                pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
                 continue;
             }
 
@@ -284,7 +275,7 @@ static void dsp_thread_fn()
                 }
             }
 
-            pos += (uint32_t)frame_len * 8 * 2;
+            pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
         }
 
         uint64_t now = now_ms();

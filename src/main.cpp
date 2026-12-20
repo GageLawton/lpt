@@ -68,7 +68,6 @@ static void dsp_thread_fn()
 
     std::vector<uint8_t> raw(CHUNK);
     std::vector<float>   mag(MAG_LEN);
-    uint8_t              bits[112];
 
     while (g_running) {
         // Evict stale CPR cache entries every ~5 s to prevent unbounded growth
@@ -94,25 +93,30 @@ static void dsp_thread_fn()
         uint32_t mag_len = got / 2;
         uint32_t pos     = 0;
 
-        while (pos + 16 + 56 * 4 <= mag_len) {
+        // 2 samples per bit: a frame is 16 preamble samples + 56 or 112 bits * 2.
+        while (pos + 16 + 56 * DEMOD_SAMPLES_PER_BIT <= mag_len) {
             int pre = preamble_search(mag.data() + pos, mag_len - pos);
             if (pre < 0) break;
             pos += (uint32_t)pre + 16;
 
-            int nbits = demod_ook(mag.data() + pos, mag_len - pos, bits);
-            if (nbits < 56) {
+            // Frame length comes from the DF field (DF >= 16 → 112 bits), not
+            // from how many samples are left in the buffer.
+            uint8_t raw_bytes[14] = {};
+            uint8_t frame_len     = demod_frame(mag.data() + pos, mag_len - pos, raw_bytes);
+            if (frame_len == 0) {
                 pos++;
                 continue;
             }
 
-            uint8_t frame_len     = (nbits >= 112) ? 14 : 7;
-            uint8_t raw_bytes[14] = {};
-            for (int i = 0; i < frame_len; i++)
-                for (int b = 0; b < 8; b++) raw_bytes[i] |= bits[i * 8 + b] << (7 - b);
-
             ModeSFrame frame {};
             if (!modes_parse(raw_bytes, frame_len, &frame)) {
                 pos++;
+                continue;
+            }
+            // Only DF17/18 carry an ICAO in the clear (modes_parse leaves icao=0
+            // for everything else); never create an ICAO 000000 ghost track.
+            if (frame.icao == 0) {
+                pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
                 continue;
             }
 
@@ -204,7 +208,7 @@ static void dsp_thread_fn()
                 callsign_decode(me, ac->callsign);
             }
 
-            pos += (uint32_t)frame_len * 8 * 2;
+            pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
         }
     }
 }
