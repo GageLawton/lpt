@@ -58,6 +58,8 @@ Open <http://127.0.0.1:8000/>. The prototype uses `design-files/sim.jsx` and its
 
 ## Project structure
 
+For a deeper tour of the pipeline, threading, data model, and interfaces, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 ```
 src/
   radio/      — RTL-SDR wrapper + SPSC ring buffer
