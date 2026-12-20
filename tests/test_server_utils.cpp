@@ -21,8 +21,8 @@ int main()
     assert(aircraft_json.find("\"cs\":\"A\\\"B\\\\C\"") != std::string::npos);
     std::string age_json = aircraft_to_json(&ac, 1000);
     assert(age_json.find("\"firstSeenMs\":100") != std::string::npos);
+    assert(age_json.find("\"lastSeenMs\":900") != std::string::npos);
     assert(age_json.find("\"lastSeenAgeMs\":100") != std::string::npos);
-    assert(age_json.find("\"lastSeenMs\"") == std::string::npos);
 
     ac.position_valid = true;
     ac.trail[0] = { 37.6213, -122.3790 };
