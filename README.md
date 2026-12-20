@@ -172,7 +172,10 @@ Open `http://localhost:<port>` in a browser.
       "msgsRx": 17,
       "firstSeenMs": 12000,
       "lastSeenMs": 259000,
-      "trail": [{ "lat": 37.6200, "lon": -122.3750 }]
+      "lastSeenAgeMs": 100,
+      "trail": [
+        { "lat": 37.6200, "lon": -122.3750 }
+      ]
     }
   ]
 }
@@ -188,7 +191,8 @@ Open `http://localhost:<port>` in a browser.
 | `planes[].spd` | float | Ground speed in knots |
 | `planes[].hdg` | float | Heading in degrees (0–360, true north) |
 | `planes[].vs` | int | Vertical speed in feet/minute (positive = climbing) |
-| `planes[].firstSeenMs`, `lastSeenMs` | int | Monotonic milliseconds since boot (steady clock), not Unix epoch time |
+| `planes[].firstSeenMs`, `planes[].lastSeenMs` | int | Monotonic milliseconds since boot (steady clock), not Unix epoch time; `lastSeenMs` remains available for sorting |
+| `planes[].lastSeenAgeMs` | int | Milliseconds since the aircraft's most recent message, computed by the server |
 | `planes[].trail` | array | Recent position fixes, oldest first |
 
 ## Native display (lpt)

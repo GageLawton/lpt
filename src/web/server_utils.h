@@ -61,7 +61,7 @@ inline std::string aircraft_to_json(const Aircraft* ac, uint64_t now_ms)
         "\"lat\":%.6f,\"lon\":%.6f,\"posValid\":%s,"
         "\"alt\":%d,\"spd\":%.1f,\"hdg\":%.1f,"
         "\"vs\":%d,\"msgsRx\":%u,"
-        "\"firstSeenMs\":%llu,\"lastSeenMs\":%llu,"
+        "\"firstSeenMs\":%llu,\"lastSeenMs\":%llu,\"lastSeenAgeMs\":%llu,"
         "\"posAgeMs\":%llu,",
         icao, cs.c_str(),
         ac->lat, ac->lon, ac->position_valid ? "true" : "false",
@@ -72,6 +72,7 @@ inline std::string aircraft_to_json(const Aircraft* ac, uint64_t now_ms)
         (unsigned)ac->msgs_rx,
         (unsigned long long)ac->first_seen_ms,
         (unsigned long long)ac->last_seen_ms,
+        (unsigned long long)((now_ms > ac->last_seen_ms) ? now_ms - ac->last_seen_ms : 0),
         (unsigned long long)pos_age_ms);
 
     std::string out = hdr;
