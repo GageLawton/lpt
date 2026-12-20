@@ -113,22 +113,29 @@ static void dsp_thread_fn()
             uint8_t raw_df = (raw_bytes[0] >> 3) & 0x1F;
             if (raw_df == 5 || raw_df == 21) {
                 // Recover ICAO: AP = ICAO XOR CRC(payload); ICAO = CRC XOR AP
-                uint32_t icao = modes_ap_icao(raw_bytes, frame_len);
+                uint32_t icao     = modes_ap_icao(raw_bytes, frame_len);
+                bool     accepted = false;
                 if (icao != 0) {
-                    uint16_t sqk = decode_mode_a(modes_id_field(raw_bytes));
-                    if (sqk != 0) {
-                        // Only update existing tracks — DF5/DF21 use AP parity,
-                        // so any recovered ICAO that isn't already known is just noise.
-                        std::lock_guard<std::mutex> lk(g_table_mutex);
-                        if (Aircraft* ac = table_lookup(icao)) {
-                            ac->squawk       = sqk;
-                            ac->last_seen_ms = now_ms();
-                            ac->msgs_rx++;
-                            msgs_this_sec++;
-                        }
+                    // Only update existing tracks — DF5/DF21 use AP parity,
+                    // so any recovered ICAO that isn't already known is just noise.
+                    std::lock_guard<std::mutex> lk(g_table_mutex);
+                    if (Aircraft* ac = table_lookup(icao)) {
+                        accepted     = true;
+                        uint16_t sqk = decode_mode_a(modes_id_field(raw_bytes));
+                        if (sqk != 0) ac->squawk = sqk;
+                        ac->last_seen_ms = now_ms();
+                        ac->msgs_rx++;
+                        msgs_this_sec++;
                     }
                 }
-                pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
+                // AP replies can't be CRC-checked, so a false preamble in noise
+                // often "decodes" as DF5/DF21. Only skip past the frame when it
+                // matched a known aircraft; otherwise keep searching from the next
+                // sample, or the noise swallows the real reply right after it.
+                if (accepted)
+                    pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
+                else
+                    pos++;
                 continue;
             }
 
