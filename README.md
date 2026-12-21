@@ -245,10 +245,10 @@ Open `http://localhost:<port>` in a browser.
 | Field | Type | Description |
 | --- | --- | --- |
 | `receiver.lat/lon` | float | Configured receiver position in degrees |
-| `stats.msgsLastSec` | int | Mode S frames decoded in the last second (`net`: aircraft records applied in the last poll) |
+| `stats.msgsLastSec` | int | Mode S frames decoded in the last second (`net`: aircraft records per second, averaged over the poll interval; 0 when the link is down) |
 | `stats.crcFailLastSec` | int or null | Frames that failed CRC in the last second; null for `net` |
 | `stats.source` | string | `rtlsdr`, `replay` or `net` |
-| `stats.linkUp` | bool | `false` while the internet feed has no successful latest poll |
+| `stats.linkUp` | bool | `false` while the internet feed has no successful latest poll. Sent in the feed; the browser scope does not display it yet |
 | `stats.provider` | string or null | Internet provider name, e.g. `adsb.lol`; null for local sources |
 | `stats.pollAgeMs` | int or null | Ms since the last successful internet poll; null if none |
 | `stats.uptimeSec` | float | Seconds since `lpt-web` started |

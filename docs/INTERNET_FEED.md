@@ -12,7 +12,7 @@
 
 | Option | Default | Description |
 |---|---|---|
-| `--net-url URL` | `https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}` | Any readsb-format endpoint; `{lat}`, `{lon}` and `{radius}` are substituted |
+| `--net-url URL` | `https://api.adsb.lol/v2/point/{lat}/{lon}/{radius}` | Any readsb-format endpoint; `{lat}`, `{lon}` and `{radius}` are substituted. Redirects are not followed, so give the final URL; a 3xx counts as a failed poll |
 | `--net-radius NM` | 50 | Query radius in nautical miles, 1–250 |
 | `--net-interval S` | 10 | Seconds between polls, minimum 1 |
 | `--net-key KEY` | — | Sent as `x-api-key`. Prefer the `LPT_NET_KEY` environment variable, which keeps the key out of the process list and shell history |
@@ -34,7 +34,7 @@ HTTPS needs OpenSSL 3 development files at build time (`libssl-dev` on Debian/Ub
 | Free key by request form | 1,000 |
 | Free key for feeders (you feed the network) | 7,200 |
 
-Over quota the API returns HTTP `429` with `Retry-After`; lpt waits and retries.
+Over quota the API returns HTTP `429` with `Retry-After`; lpt waits and retries, honouring `Retry-After` up to 24 hours. At startup it warns if keyless adsb.lol is polled more often than every 173 s. The browser scope does not yet show when the feed is down; check the terminal log.
 
 > **Without a key, the default 10 s interval uses the daily 500 requests in about 80 minutes.** To run all day without a key, use `--net-interval 180` or more (86,400 s ÷ 500 ≈ 173 s). Note that aircraft expire after `--timeout` (60 s by default), so raise it too, for example `--timeout 400000`.
 

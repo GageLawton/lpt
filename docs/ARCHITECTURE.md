@@ -252,11 +252,11 @@ Each event is `data: <json>\n\n`.
 | `receiver.lat`, `receiver.lon` | number | degrees, from CLI |
 | `receiver.label` | string | JSON-escaped |
 | `stats.source` | string | `rtlsdr`, `replay` or `net` |
-| `stats.linkUp` | bool | false while the latest internet poll has not succeeded |
+| `stats.linkUp` | bool | false while the latest internet poll has not succeeded; not yet read by the browser |
 | `stats.provider` | string or null | internet provider name |
 | `stats.pollAgeMs` | integer or null | ms since last successful poll |
 | `stats.msgsTotal` | integer | cumulative accepted frames |
-| `stats.msgsLastSec` | integer | frames in the last ~1 s window |
+| `stats.msgsLastSec` | integer | frames in the last ~1 s window (`net`: aircraft records per second averaged over the poll interval, 0 when the link is down) |
 | `stats.crcFailLastSec` | integer | `modes_parse` rejects in the last window; this and the two `buf*` fields are null for `net` |
 | `stats.uptimeSec` | number | seconds since start |
 | `stats.bufOverflows` | integer | ring-push failures since start |
