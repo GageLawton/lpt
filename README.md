@@ -47,7 +47,7 @@ lpt is intended to let the user choose where aircraft data comes from:
 
 Whichever live source is selected, the design feeds a common aircraft-state table and then the existing displays. The internet source provides decoded aircraft reports, so it joins after the radio decoding stage; it does not pretend to provide raw IQ or pass through the local Mode S decoder.
 
-All three sources are implemented. The RTL-SDR path and IQ replay are not yet verified against real hardware or known-good captures (see the status table).
+All three sources are implemented. The RTL-SDR path and IQ decoding are not yet verified against real hardware or off-air recordings (see the status table).
 
 ```bash
 ./build/lpt-web --source net --lat 47.45 --lon -122.30
@@ -92,7 +92,7 @@ The native `lpt` binary handles DF17/18 airborne position, velocity and callsign
 | --- | --- | --- | --- |
 | Internet ADS-B service | Already-decoded aircraft reports | Internet connection; the provider's terms apply | Implemented (`lpt-web` only) |
 | RTL-SDR | Raw 1090 MHz radio samples, decoded by lpt | RTL2832U-compatible USB dongle and antenna | Implemented, not yet hardware-verified |
-| IQ replay | Recorded raw radio samples, decoded by lpt | Capture file | Implemented, not yet verified against known-good captures |
+| IQ replay | Recorded raw radio samples, decoded by lpt | Capture file | Implemented, tested against a synthesized capture only |
 
 The default internet provider is adsb.lol. Its data is under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) ([terms](https://www.adsb.lol/docs/privacy-license)). Without an API key the limit is **500 requests/day per IP**, which the default 10 s polling interval uses up in about 80 minutes. Your `--lat`/`--lon` are sent to the provider. See [docs/INTERNET_FEED.md](docs/INTERNET_FEED.md) for options and attribution.
 

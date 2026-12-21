@@ -136,7 +136,7 @@ Cross-thread rules:
 - **DSP → consumers:** one global `std::mutex g_table_mutex` guards the aircraft table. The DSP thread takes it per decoded frame; the SSE handler takes it per snapshot; the `lpt` render loop takes it per frame.
 - **Stats:** `WebStats` fields are individual atomics, written about once a second by the DSP thread and read by the SSE handler.
 
-Each chunk is processed independently (no overlap between chunks).
+Each chunk is processed independently (no overlap between chunks). When a candidate frame is rejected, the scan resumes one sample after its preamble, so a false preamble in noise cannot hide a real one just after it.
 
 ---
 
@@ -345,6 +345,8 @@ Tests are plain `assert`-based executables registered with CTest (no framework).
 | `test_surface` | surface position and track decode |
 | `test_squawk` | DF5/21 squawk and address recovery |
 | `test_e2e_decode` | hex frame → parse → decoders |
+| `test_iq_fixture` | synthesized 2 MSPS IQ (`tests/data/sample.cu8`) → magnitude → preamble → demod → CRC/AP → decoders; its scan loop mirrors `main-web.cpp` rather than calling it |
+| `test_net_source` | internet polling against local fake providers: API key not sent to redirect targets, message rate 0 on failure |
 
 Not covered by tests: `main*.cpp` dispatch, `server.cpp` SSE output, `rtlsdr.cpp`, the SDL renderer, and the frontend.
 
@@ -383,4 +385,4 @@ Not covered by tests: `main*.cpp` dispatch, `server.cpp` SSE output, `rtlsdr.cpp
 
 - **Shared decode core:** extract the dispatch from the two `main` files into one module and link it from both binaries and the tests.
 - **Deployability:** `--web-dir` / `--bind` flags, vendored frontend assets for offline use, a documented clock for time fields.
-- **Decode quality:** frame overlap across chunk boundaries, CRC error correction, golden tests that run synthetic 2 MSPS IQ through the whole DSP → decoder path.
+- **Decode quality:** frame overlap across chunk boundaries, CRC error correction; validation against off-air recordings.
