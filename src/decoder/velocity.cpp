@@ -3,17 +3,22 @@
 // payload[0..6] is the 7-byte ME field of a TC19 (airborne velocity) message
 #include <cmath>
 
-bool velocity_decode(const uint8_t* payload, float* speed_kt,
-                     float* heading_deg, int32_t* vert_rate_fpm)
+bool velocity_decode(const uint8_t* payload, float* speed_kt, float* heading_deg,
+                     int32_t* vert_rate_fpm)
 {
     uint8_t st = payload[0] & 0x07; // subtype
     if (st < 1 || st > 4) return false;
 
-    // Vertical rate — same bit positions for all subtypes
+    // Vertical rate — same bit positions for all subtypes.
+    // ME bit 36 = VrSrc, bit 37 = sign (1 = down), bits 38-46 = 9-bit rate
+    // (64 fpm units, 0 = no info): payload[4] bits 3 / 2..0, payload[5] bits 7..2.
     auto decode_vr = [&]() {
-        int vr_sign = (payload[4] >> 2) & 1;
-        int vr_val  = ((payload[4] & 0x03) << 7) | (payload[5] >> 1);
-        if (vr_val == 0) { *vert_rate_fpm = 0; return; }
+        int vr_sign = (payload[4] >> 3) & 1;
+        int vr_val  = ((payload[4] & 0x07) << 6) | (payload[5] >> 2);
+        if (vr_val == 0) {
+            *vert_rate_fpm = 0;
+            return;
+        }
         vr_val--;
         *vert_rate_fpm = (vr_sign ? -1 : 1) * vr_val * 64;
     };
@@ -26,8 +31,12 @@ bool velocity_decode(const uint8_t* payload, float* speed_kt,
         int ns_vel = ((payload[3] & 0x7F) << 3) | (payload[4] >> 5);
 
         if (ew_vel == 0 || ns_vel == 0) return false; // 0 = not available
-        ew_vel--; ns_vel--;
-        if (st == 2) { ew_vel *= 4; ns_vel *= 4; } // supersonic: units are 4 kt
+        ew_vel--;
+        ns_vel--;
+        if (st == 2) {
+            ew_vel *= 4;
+            ns_vel *= 4;
+        } // supersonic: units are 4 kt
         if (ew_dir) ew_vel = -ew_vel;
         if (ns_dir) ns_vel = -ns_vel;
 
