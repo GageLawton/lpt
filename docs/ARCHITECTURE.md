@@ -15,7 +15,7 @@ Two front-ends share that pipeline:
 - **`lpt`** — a native SDL2 window showing a simple map.
 - **`lpt-web`** — a headless HTTP server that pushes the aircraft table once a second over Server-Sent Events (SSE) to a React "CRT phosphor radar scope" in the browser.
 
-A recorded IQ capture can be replayed (`--replay FILE`) in place of live hardware. An internet-feed source (decoded aircraft from a public API) is **planned**; it will join *after* the radio decoding stage, feeding the same aircraft table.
+A recorded IQ capture can be replayed (`--replay FILE`) in place of live hardware. `lpt-web` can instead poll a public API for already-decoded aircraft (`--source net`, see [INTERNET_FEED.md](INTERNET_FEED.md)); that source joins *after* the radio decoding stage, feeding the same aircraft table.
 
 ---
 
@@ -26,7 +26,7 @@ flowchart LR
     ANT[1090 MHz antenna] --> SDR[RTL-SDR dongle<br/>RTL2832U]
     SDR -- "USB: interleaved uint8 I/Q<br/>2 MSPS = 4 MB/s" --> LIB[librtlsdr<br/>rtlsdr_read_async]
     FILE[(raw IQ capture file)] -. "--replay" .-> CORE
-    NET[(Internet ADS-B API<br/>planned)] -. "decoded reports" .-> TBL
+    NET[(Internet ADS-B API)] -. "decoded reports" .-> TBL
     LIB --> CORE["Shared core<br/>radio · dsp · decoder"]
     CORE --> TBL[tracker: aircraft table]
     TBL --> LPT["lpt (SDL2 window)"]
@@ -66,6 +66,7 @@ The web UI currently loads React, Babel-standalone and web fonts from public CDN
 | `src/decoder/callsign.*` | TC 1–4 identification | `callsign_decode` |
 | `src/decoder/surface.*` | TC 5–8 surface position | `surface_decode` |
 | `src/decoder/squawk.h` | DF5/21 identity field, address recovery, Mode A code | `modes_id_field`, `modes_ap_icao`, `decode_mode_a` |
+| `src/source/*` | Data-source interface (`source.h`), IQ replay and RTL-SDR sources (`iq_source.*`), internet polling (`net_source.*`), readsb JSON mapping (`readsb.*`, `json.*`); `lpt-web` only | `NetSource`, `readsb_parse`, `readsb_apply` |
 | `src/tracker/aircraft_table.*` | Global `unordered_map<icao, Aircraft>` | `table_upsert`, `table_lookup`, `table_expire`, `table_for_each` |
 | `src/renderer/*` | SDL2 window, projection, grid, range rings, aircraft glyphs | native `lpt` only |
 | `src/web/server.*` | HTTP routes + SSE producer | `ServerConfig`, `WebStats`, `server_run`, `server_stop` |
@@ -229,7 +230,7 @@ Parsing is a hand-rolled loop; every value flag needs a following argument, othe
 | `--timeout MS` | — (60 000 fixed) | aircraft expiry | 60000 |
 | `--help` | usage | usage | — |
 
-`lpt-web` serves from the relative path `web/`, so it must be started from the repo root. **Planned:** `--source rtlsdr|replay|net` to select the data source, and a `--web-dir` flag.
+`lpt-web` serves from the relative path `web/`, so it must be started from the repo root. `--source rtlsdr|replay|net` selects the data source (`--replay` implies `replay`; default `rtlsdr`, or `net` without RTL-SDR support); the `--net-*` options are in [INTERNET_FEED.md](INTERNET_FEED.md). **Planned:** a `--web-dir` flag.
 
 ### 7.2 HTTP routes (`src/web/server.cpp`)
 
@@ -250,9 +251,13 @@ Each event is `data: <json>\n\n`.
 |---|---|---|
 | `receiver.lat`, `receiver.lon` | number | degrees, from CLI |
 | `receiver.label` | string | JSON-escaped |
+| `stats.source` | string | `rtlsdr`, `replay` or `net` |
+| `stats.linkUp` | bool | false while the latest internet poll has not succeeded |
+| `stats.provider` | string or null | internet provider name |
+| `stats.pollAgeMs` | integer or null | ms since last successful poll |
 | `stats.msgsTotal` | integer | cumulative accepted frames |
 | `stats.msgsLastSec` | integer | frames in the last ~1 s window |
-| `stats.crcFailLastSec` | integer | `modes_parse` rejects in the last window |
+| `stats.crcFailLastSec` | integer | `modes_parse` rejects in the last window; this and the two `buf*` fields are null for `net` |
 | `stats.uptimeSec` | number | seconds since start |
 | `stats.bufOverflows` | integer | ring-push failures since start |
 | `stats.bufFillPct` | integer 0–100 | ring fill when sampled |
@@ -336,6 +341,7 @@ Tests are plain `assert`-based executables registered with CTest (no framework).
 | `test_tracker` | table upsert/expire |
 | `test_server_utils` | JSON escape, MIME, `aircraft_to_json` |
 | `test_server_traversal` | static-file path-traversal handling, against a real httplib server on port 19876 |
+| `test_readsb` | readsb JSON parsing and aircraft mapping |
 | `test_surface` | surface position and track decode |
 | `test_squawk` | DF5/21 squawk and address recovery |
 | `test_e2e_decode` | hex frame → parse → decoders |
@@ -375,7 +381,6 @@ Not covered by tests: `main*.cpp` dispatch, `server.cpp` SSE output, `rtlsdr.cpp
 
 ## 11. Planned direction
 
-- **Internet-feed source:** an adapter that fetches decoded aircraft from a public API and upserts into the aircraft table, selected with `--source rtlsdr|replay|net` (in review, [PR #206](https://github.com/GageLawton/lpt/pull/206)).
 - **Shared decode core:** extract the dispatch from the two `main` files into one module and link it from both binaries and the tests.
 - **Deployability:** `--web-dir` / `--bind` flags, vendored frontend assets for offline use, a documented clock for time fields.
 - **Decode quality:** frame overlap across chunk boundaries, CRC error correction, golden tests that run synthetic 2 MSPS IQ through the whole DSP → decoder path.

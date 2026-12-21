@@ -5,6 +5,8 @@ All notable changes to lpt are documented here. The format follows [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- Internet aircraft feed for `lpt-web` (`--source net`, adsb.lol by default, `--net-url`/`--net-radius`/`--net-interval`/`--net-key`), with optional OpenSSL for HTTPS (PR #206, #207).
+- `--source rtlsdr|replay|net`, and SSE `stats.source`, `linkUp`, `provider`, `pollAgeMs`; DSP-only counters are null for `net` (PR #206).
 - `lpt-web` browser scope served over SSE, with `partialPlanes` (aircraft heard by callsign/squawk/emergency only), receiver-health stats and palette options (PR #146, #148).
 - Decoders for surface position (TC 5–8), GNSS altitude (TC 20–22), DF5/21 squawk and TC 28 emergency status (PR #146).
 - CI: format, build/test, coverage and ASan/UBSan jobs (PR #146, #148).
