@@ -47,7 +47,7 @@ The web UI currently loads React, Babel-standalone and web fonts from public CDN
 | Target | Built when | Notes |
 |---|---|---|
 | `lpt` | RTL-SDR support on **and** SDL2 found via pkg-config | native map |
-| `lpt-web` | always | without RTL-SDR support it only runs with `--replay`; httplib is header-only in `vendor/` |
+| `lpt-web` | always | without RTL-SDR support it runs with `--source net` or `--replay`; httplib is header-only in `vendor/` |
 | `test_*` | always | see [§9](#9-testing-and-ci) |
 
 | Module | Responsibility | Key functions / types |

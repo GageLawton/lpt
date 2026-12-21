@@ -16,7 +16,7 @@ All notable changes to lpt are documented here. The format follows [Keep a Chang
 
 ### Changed
 - Source tree reformatted with `clang-format` (PR #148).
-- `lpt-web` and the tests build without librtlsdr or `pkg-config`; RTL-SDR support is auto-detected (`-DLPT_WITH_RTLSDR`). Without it `lpt-web` needs `--replay` (PR #205).
+- `lpt-web` and the tests build without librtlsdr or `pkg-config`; RTL-SDR support is auto-detected (`-DLPT_WITH_RTLSDR`). Without it `lpt-web` needs `--source net` or `--replay` (PR #205, #206).
 
 ### Fixed
 - Demodulator uses 2 samples per bit at 2 MSPS and takes the frame length from the DF; frames without an ICAO address no longer create ghost aircraft (PR #201).
