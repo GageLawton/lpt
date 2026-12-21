@@ -38,7 +38,7 @@ You don't need an RTL-SDR dongle to contribute.
 
 ### Unit tests
 
-Most decoder and DSP modules have a test binary. The current tests skip surface decoding, the RTL-SDR driver, the renderer and the dispatch loops in `main*.cpp`. Run the suite with the following command.
+Most decoder and DSP modules have a test binary. The current tests skip the RTL-SDR driver, the renderer and the dispatch loops in `main*.cpp`. Run the suite with the following command.
 
 ```bash
 ctest --test-dir build

@@ -95,7 +95,7 @@ For internet mode, the source adapter will be responsible for fetching and parsi
 
 ## Hardware setup (RTL-SDR mode only)
 
-No SDR hardware is needed at runtime for internet-feed mode or IQ replay. They are not needed at build time either: `lpt-web` and the tests build without `librtlsdr` or `pkg-config` (`lpt-web` then needs `--replay`). For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
+No SDR hardware is needed at runtime for internet-feed mode or IQ replay. Nor are `librtlsdr` or `pkg-config` needed at build time: `lpt-web` and the tests build without them (`lpt-web` then needs `--replay`). For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
 
 - **RTL-SDR Blog V3 / V4** — good sensitivity, 1090 MHz SMA connector
 - **Nooelec NESDR Smart** — budget option
