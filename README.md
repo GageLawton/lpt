@@ -12,7 +12,7 @@ On Debian or Ubuntu, run these commands to build and launch the browser scope wi
 
 ```sh
 sudo apt-get update
-sudo apt-get install git cmake g++ pkg-config librtlsdr-dev
+sudo apt-get install git cmake g++
 git clone https://github.com/GageLawton/lpt.git
 cd lpt
 cmake -B build
@@ -22,6 +22,8 @@ cmake --build build --parallel
 ```
 
 Open <http://localhost:8080>. `tests/data/sample.cu8` is a short synthesized 2 MS/s capture of known Mode S frames, replayed in a loop: KLM1023, EZY85MH and four other aircraft, no dongle needed. The one with an airborne position (40621D, FL380) is over the Netherlands, so add `--lat 52.3 --lon 4.7` to center the scope near it. The browser loads React and Babel from a CDN. Start `lpt-web` from the repository root so it can find `web/`. Press Ctrl+C to stop the server.
+
+`librtlsdr` and `pkg-config` are not needed for this. To use a dongle, install them (`sudo apt-get install pkg-config librtlsdr-dev`) before running `cmake`.
 
 For real traffic, replace `tests/data/sample.cu8` with a raw IQ recording from a 1090 MHz receiver (interleaved unsigned 8-bit I/Q at 2 MS/s). The repository includes no off-air recording. With a configured dongle you can record a sample using `rtl_sdr -f 1090000000 -s 2000000 -g 40 my-capture.bin`, or omit `--replay` to listen live.
 
@@ -92,7 +94,7 @@ For internet mode, the source adapter will be responsible for fetching and parsi
 
 ## Hardware setup (RTL-SDR mode only)
 
-No SDR hardware is needed at runtime for internet-feed mode or IQ replay. At build time, however, `lpt-web` currently still requires `librtlsdr` and `pkg-config`, because CMake requires them unconditionally; making `librtlsdr` optional is planned work. For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
+No SDR hardware is needed at runtime for internet-feed mode or IQ replay. Nor are `librtlsdr` or `pkg-config` needed at build time: `lpt-web` and the tests build without them (`lpt-web` then needs `--replay`). For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
 
 - **RTL-SDR Blog V3 / V4** — good sensitivity, 1090 MHz SMA connector
 - **Nooelec NESDR Smart** — budget option
@@ -144,9 +146,8 @@ Expected output includes: `Found 1 device(s)`.
 ## Dependencies
 
 - CMake 3.16+ and a C++17 compiler
-- `pkg-config` to configure the project
-- `librtlsdr` to build `lpt` and `lpt-web`, including for IQ replay
-- SDL2 for the native `lpt` map
+- `pkg-config` and `librtlsdr` (optional) for live RTL-SDR reception; auto-detected, or forced with `-DLPT_WITH_RTLSDR=ON|OFF`
+- SDL2 for the native `lpt` map (which also needs RTL-SDR support)
 
 ## Web display (lpt-web)
 
