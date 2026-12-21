@@ -265,6 +265,7 @@ Each event is `data: <json>\n\n`.
 | `.vs` | integer | ft/min, positive = climb |
 | `.msgsRx` | integer | |
 | `.firstSeenMs`, `.lastSeenMs` | integer | server `steady_clock` ms (monotonic, **not** Unix epoch) |
+| `.lastSeenAgeMs` | integer | ms since the last message, computed by the server |
 | `.posAgeMs` | integer | ms since last fix; 0 if never |
 | `.cat` *(optional)* | integer | `(TC<<3)\|CA`; omitted when 0 |
 | `.sqk` *(optional)* | string, 4 digits | omitted when 0 |

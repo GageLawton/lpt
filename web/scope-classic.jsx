@@ -446,7 +446,7 @@ function SelectedPanel({ selected, pal }) {
         ))}
       </div>
       <div style={{ marginTop: 8, fontSize: 9.5, color: pal.dim }}>
-        MSGS {selected.msgsRx ?? 0} · LAST SEEN {(selected.lastSeenMs ? ((Date.now() - selected.lastSeenMs) / 1000).toFixed(1) : '—')}s
+        MSGS {selected.msgsRx ?? 0} · LAST SEEN {(selected.lastSeenAgeMs != null ? (selected.lastSeenAgeMs / 1000).toFixed(1) : '—')}s
       </div>
     </div>
   );
