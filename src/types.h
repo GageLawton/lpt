@@ -44,4 +44,12 @@ struct Aircraft {
     LatLon   trail[TRAIL_MAX]; // position history (circular buffer)
     int      trail_head; // next write index
     int      trail_len; // valid entries (0..TRAIL_MAX)
+
+    // Which of the fields above have actually been received. Until a flag is
+    // set the field holds a zero default, not a measurement; consumers (e.g.
+    // the SSE JSON) must report it as unknown rather than as 0.
+    bool has_altitude; // altitude_ft
+    bool has_speed; // groundspeed_kt
+    bool has_heading; // heading_deg
+    bool has_vert_rate; // vert_rate_fpm
 };
