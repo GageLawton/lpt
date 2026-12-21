@@ -18,13 +18,12 @@ cd lpt
 cmake -B build
 cmake --build build --parallel
 (cd build && ctest --output-on-failure)
-head -c 4000000 /dev/zero > build/idle.iq
-./build/lpt-web --replay build/idle.iq
+./build/lpt-web --replay tests/data/sample.cu8
 ```
 
-Open <http://localhost:8080>. The zero-filled file exercises the replay path with **no aircraft**. The browser loads React and Babel from a CDN. Start `lpt-web` from the repository root so it can find `web/`. Press Ctrl+C to stop the server.
+Open <http://localhost:8080>. `tests/data/sample.cu8` is a short synthesized 2 MS/s capture of known Mode S frames, replayed in a loop: KLM1023, EZY85MH and four other aircraft, no dongle needed. The one with an airborne position (40621D, FL380) is over the Netherlands, so add `--lat 52.3 --lon 4.7` to center the scope near it. The browser loads React and Babel from a CDN. Start `lpt-web` from the repository root so it can find `web/`. Press Ctrl+C to stop the server.
 
-For aircraft data, replace `build/idle.iq` with a raw IQ recording from a 1090 MHz receiver (interleaved unsigned 8-bit I/Q at 2 MS/s). The repository includes no recording. With a configured dongle you can record a sample using `rtl_sdr -f 1090000000 -s 2000000 -g 40 my-capture.bin`, or omit `--replay` to listen live.
+For real traffic, replace `tests/data/sample.cu8` with a raw IQ recording from a 1090 MHz receiver (interleaved unsigned 8-bit I/Q at 2 MS/s). The repository includes no off-air recording. With a configured dongle you can record a sample using `rtl_sdr -f 1090000000 -s 2000000 -g 40 my-capture.bin`, or omit `--replay` to listen live.
 
 ### Platform support
 

@@ -98,6 +98,9 @@ static void dsp_thread_fn()
         while (pos + 16 + 56 * DEMOD_SAMPLES_PER_BIT <= mag_len) {
             int pre = preamble_search(mag.data() + pos, mag_len - pos);
             if (pre < 0) break;
+            // A rejected frame resumes one sample after its preamble, not after the
+            // 16 samples: a false hit in noise can overlap the real preamble.
+            uint32_t retry = pos + (uint32_t)pre + 1;
             pos += (uint32_t)pre + 16;
 
             // Frame length comes from the DF field (DF >= 16 → 112 bits), not
@@ -105,7 +108,7 @@ static void dsp_thread_fn()
             uint8_t raw_bytes[14] = {};
             uint8_t frame_len     = demod_frame(mag.data() + pos, mag_len - pos, raw_bytes);
             if (frame_len == 0) {
-                pos++;
+                pos = retry;
                 continue;
             }
 
@@ -132,19 +135,19 @@ static void dsp_thread_fn()
                 }
                 // AP replies can't be CRC-checked, so a false preamble in noise
                 // often "decodes" as DF5/DF21. Only skip past the frame when it
-                // matched a known aircraft; otherwise keep searching from the next
-                // sample, or the noise swallows the real reply right after it.
+                // matched a known aircraft; otherwise resume at the retry
+                // point, or the noise swallows the real reply right after it.
                 if (accepted)
                     pos += (uint32_t)frame_len * 8 * DEMOD_SAMPLES_PER_BIT;
                 else
-                    pos++;
+                    pos = retry;
                 continue;
             }
 
             ModeSFrame frame {};
             if (!modes_parse(raw_bytes, frame_len, &frame)) {
                 crc_fail_this_sec++;
-                pos++;
+                pos = retry;
                 continue;
             }
             // Only DF17/18 carry an ICAO in the clear (modes_parse leaves icao=0
