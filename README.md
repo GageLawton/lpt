@@ -42,18 +42,22 @@ For aircraft data, replace `build/idle.iq` with a raw IQ recording from a 1090 M
 
 lpt is intended to let the user choose where aircraft data comes from:
 
-- **Internet feed (planned):** request already-decoded aircraft data from a compatible ADS-B data service. This mode needs an internet connection but no radio receiver. The provider and its API/terms still need to be selected.
+- **Internet feed (`lpt-web` only):** request already-decoded aircraft from [adsb.lol](https://www.adsb.lol) or another readsb-format API. This mode needs an internet connection but no radio receiver. See [docs/INTERNET_FEED.md](docs/INTERNET_FEED.md).
 - **RTL-SDR receiver:** receive 1090 MHz ADS-B signals locally and decode them in the project's C++17 pipeline. This mode needs a compatible USB dongle and antenna, but not an internet connection.
 - **IQ replay:** read a saved radio capture through the same decoder, for development and testing without live reception.
 
 Whichever live source is selected, the design feeds a common aircraft-state table and then the existing displays. The internet source provides decoded aircraft reports, so it joins after the radio decoding stage; it does not pretend to provide raw IQ or pass through the local Mode S decoder.
 
-The current code implements the RTL-SDR path and IQ replay, but neither is yet verified against real hardware or known-good captures (see the status table). The internet-feed adapter and the `--source` selection flag are design goals and are not implemented yet. Today `lpt` and `lpt-web` use RTL-SDR by default and IQ replay when `--replay FILE` is given.
+All three sources are implemented. The RTL-SDR path and IQ replay are not yet verified against real hardware or known-good captures (see the status table).
 
-### Proposed data flow
+```bash
+./build/lpt-web --source net --lat 47.45 --lon -122.30
+```
+
+### Data flow
 
 ```text
-RTL-SDR receiver or IQ replay                 Internet ADS-B service (planned)
+RTL-SDR receiver or IQ replay                 Internet ADS-B service
       │  raw IQ bytes (uint8, 2 MSPS)                      │
       ▼                                                    │
  IQ → magnitude        (dsp/mag)                           │
@@ -81,21 +85,21 @@ RTL-SDR receiver or IQ replay                 Internet ADS-B service (planned)
 
 The native `lpt` binary handles DF17/18 airborne position, velocity and callsign. The web version also handles surface position, GNSS altitude, DF5/21 squawk and TC 28 emergency status.
 
-The initial source-selection design is **one source at a time**, chosen with a planned `--source rtlsdr|replay|net` flag (today `--replay FILE` is the only selector). Both live sources should expose the same normalized aircraft fields to the tracker and displays. A provider adapter will translate the chosen service's response into that shared state. This keeps the UI independent of the source and leaves room for a later combined-source mode if needed.
+`lpt-web` reads **one source at a time**, chosen with `--source rtlsdr|replay|net`. `--replay FILE` implies `replay`; otherwise the default is `rtlsdr`, or `net` when built without RTL-SDR support. The native `lpt` map supports only RTL-SDR and replay.
 
-## Data-source plan
+## Data sources
 
 | Source | What it supplies | Requirements | Status |
 | --- | --- | --- | --- |
-| Internet ADS-B service | Already-decoded aircraft reports | Internet connection; a compatible service and its access terms | Planned |
+| Internet ADS-B service | Already-decoded aircraft reports | Internet connection; the provider's terms apply | Implemented (`lpt-web` only) |
 | RTL-SDR | Raw 1090 MHz radio samples, decoded by lpt | RTL2832U-compatible USB dongle and antenna | Implemented, not yet hardware-verified |
 | IQ replay | Recorded raw radio samples, decoded by lpt | Capture file | Implemented, not yet verified against known-good captures |
 
-For internet mode, the source adapter will be responsible for fetching and parsing the provider's data, handling unavailable/stale responses, and mapping fields such as aircraft identifier, position, altitude, speed, heading, vertical speed, and last-update time into the common aircraft state. The specific provider, credentials (if any), refresh interval, and geographic query options remain to be chosen. Internet-feed use is subject to provider availability, rate limits, and terms.
+The default internet provider is adsb.lol. Its data is under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/) ([terms](https://www.adsb.lol/docs/privacy-license)). Without an API key the limit is **500 requests/day per IP**, which the default 10 s polling interval uses up in about 80 minutes. Your `--lat`/`--lon` are sent to the provider. See [docs/INTERNET_FEED.md](docs/INTERNET_FEED.md) for options and attribution.
 
 ## Hardware setup (RTL-SDR mode only)
 
-No SDR hardware is needed at runtime for internet-feed mode or IQ replay. Nor are `librtlsdr` or `pkg-config` needed at build time: `lpt-web` and the tests build without them (`lpt-web` then needs `--replay`). For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
+No SDR hardware is needed at runtime for internet-feed mode or IQ replay. Nor are `librtlsdr` or `pkg-config` needed at build time: `lpt-web` and the tests build without them (`lpt-web` then needs `--source net` or `--replay`). For live local reception, any RTL2832U-based USB dongle should work. Well-tested options:
 
 - **RTL-SDR Blog V3 / V4** — good sensitivity, 1090 MHz SMA connector
 - **Nooelec NESDR Smart** — budget option
@@ -148,11 +152,12 @@ Expected output includes: `Found 1 device(s)`.
 
 - CMake 3.16+ and a C++17 compiler
 - `pkg-config` and `librtlsdr` (optional) for live RTL-SDR reception; auto-detected, or forced with `-DLPT_WITH_RTLSDR=ON|OFF`
+- OpenSSL 3 development files (optional, `libssl-dev`) for `https://` internet feeds, including the default
 - SDL2 for the native `lpt` map (which also needs RTL-SDR support)
 
 ## Web display (lpt-web)
 
-The project includes a browser-based aircraft scope served locally by `lpt-web`. It streams the current aircraft state to the browser using Server-Sent Events (SSE). Once the internet adapter is implemented, this same display is intended to work with either live source.
+The project includes a browser-based aircraft scope served locally by `lpt-web`. It streams the current aircraft state to the browser using Server-Sent Events (SSE). The same display works with every source.
 
 ### Build
 
@@ -178,9 +183,9 @@ Current options:
 - `--gain N` — RTL-SDR gain in tenths of a dB, e.g. `496` = 49.6 dB (default: auto AGC)
 - `--timeout MS` — aircraft expiry window in milliseconds (default: 60000)
 - `--replay FILE` — replay a raw IQ capture instead of using live hardware
+- `--source S` — `rtlsdr`, `replay` or `net`
+- `--net-url`, `--net-radius`, `--net-interval`, `--net-key` — internet feed options ([details](docs/INTERNET_FEED.md)); `--source net` requires `--lat` and `--lon`
 - `--help` — print help and exit
-
-Planned: `--source rtlsdr|replay|net` to select the data source explicitly.
 
 Open `http://localhost:<port>` in a browser.
 
@@ -188,18 +193,22 @@ Open `http://localhost:<port>` in a browser.
 
 ### SSE event format
 
-`lpt-web` pushes one JSON object per second to the `/events` endpoint. The browser-facing aircraft format is intended to remain the same regardless of the selected data source.
+`lpt-web` pushes one JSON object per second to the `/events` endpoint. The aircraft format is the same for every source.
 
 ```json
 {
   "receiver": { "lat": 37.7749, "lon": -122.4194, "label": "HOME" },
   "stats": {
+    "source": "rtlsdr",
     "msgsTotal": 14523,
     "msgsLastSec": 42,
     "crcFailLastSec": 3,
     "uptimeSec": 347.0,
     "bufOverflows": 0,
-    "bufFillPct": 4
+    "bufFillPct": 4,
+    "linkUp": true,
+    "provider": null,
+    "pollAgeMs": null
   },
   "planes": [
     {
@@ -236,11 +245,15 @@ Open `http://localhost:<port>` in a browser.
 | Field | Type | Description |
 | --- | --- | --- |
 | `receiver.lat/lon` | float | Configured receiver position in degrees |
-| `stats.msgsLastSec` | int | Mode S frames decoded in the last second |
-| `stats.crcFailLastSec` | int | Frames that failed CRC in the last second |
+| `stats.msgsLastSec` | int | Mode S frames decoded in the last second (`net`: aircraft records per second, averaged over the poll interval; 0 when the link is down) |
+| `stats.crcFailLastSec` | int or null | Frames that failed CRC in the last second; null for `net` |
+| `stats.source` | string | `rtlsdr`, `replay` or `net` |
+| `stats.linkUp` | bool | `false` while the internet feed has no successful latest poll. Sent in the feed; the browser scope does not display it yet |
+| `stats.provider` | string or null | Internet provider name, e.g. `adsb.lol`; null for local sources |
+| `stats.pollAgeMs` | int or null | Ms since the last successful internet poll; null if none |
 | `stats.uptimeSec` | float | Seconds since `lpt-web` started |
-| `stats.bufOverflows` | int | Ring-buffer overflows since startup |
-| `stats.bufFillPct` | int | Ring-buffer fill level, 0–100 |
+| `stats.bufOverflows` | int or null | Ring-buffer overflows since startup |
+| `stats.bufFillPct` | int or null | Ring-buffer fill level, 0–100; this and `bufOverflows` are null for `net` |
 | `planes[].alt` | int | Altitude in feet |
 | `planes[].spd` | float | Speed in knots. Usually ground speed, or indicated or true airspeed for velocity subtypes 3 and 4. Surface speed is estimated from the movement code. |
 | `planes[].hdg` | float | Degrees from 0 to 360. Ground track relative to true north, or magnetic heading for velocity subtypes 3 and 4. |
