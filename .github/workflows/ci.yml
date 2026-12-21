@@ -152,7 +152,7 @@ jobs:
       - name: Smoke-test lpt-web (replay)
         run: |
           # Without RTL-SDR support, the radio path must fail loudly.
-          if ./build/lpt-web --port 18080; then
+          if ./build/lpt-web --source rtlsdr --port 18080; then
             echo "expected non-zero exit without RTL-SDR support"; exit 1
           fi
           head -c 4000000 /dev/zero > idle.iq
@@ -165,3 +165,5 @@ jobs:
           kill -INT "$pid"; wait "$pid" || true
           head -c 400 events.txt; echo
           grep -q '^data: {"receiver"' events.txt
+          grep -q '"stats":{"source":"replay"' events.txt
+          grep -q '"crcFailLastSec":0' events.txt

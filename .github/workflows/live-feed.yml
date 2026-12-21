@@ -1,0 +1,45 @@
+name: Live feed check
+
+# Manual only: talks to the real adsb.lol API over HTTPS (2 requests per run,
+# against its keyless limit of 500 per day per IP). Regular CI must not depend
+# on an outside service.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live-feed:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ libssl-dev curl jq
+
+      - name: Build with HTTPS
+        run: |
+          cmake -B build -DLPT_WITH_OPENSSL=ON
+          cmake --build build --parallel --target lpt-web
+
+      - name: Run lpt-web against adsb.lol
+        run: |
+          ./build/lpt-web --source net --lat 47.45 --lon -122.30 --port 18080 > lpt.log 2>&1 &
+          pid=$!
+          for _ in $(seq 1 50); do
+            curl -sf -o /dev/null http://127.0.0.1:18080/ && break || sleep 0.2
+          done
+          # One 13 s listen covers two polls. No --retry: it would retry the timeout.
+          curl -sN --max-time 13 http://127.0.0.1:18080/events > events.txt || true
+          kill -INT "$pid"
+          wait "$pid"
+          cat lpt.log
+          grep '^data: ' events.txt | tail -1 | sed 's/^data: //' > last.json
+          jq '{stats, planes: (.planes | length), sample: (.planes[0] | del(.trail))}' last.json
+          jq -e '.stats.source == "net" and .stats.provider == "adsb.lol" and .stats.linkUp
+                 and (.stats.pollAgeMs | type == "number") and (.planes | length > 0)' last.json

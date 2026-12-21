@@ -126,6 +126,9 @@ function ScopeClassic({ w = 1280, h = 800 }) {
         <div style={{ display: 'flex', gap: 20, alignItems: 'center' }}>
           <span style={{ fontSize: 14, fontWeight: 700 }}>◉ LPT — {sim.RECEIVER?.label ?? 'HOME'}</span>
           <span style={{ color: pal.dim }}>ADS-B SCOPE · 1090.000 MHz · 2.0 MS/s</span>
+          <span style={{ color: pal.dim }}>
+            DATA · {sim.stats.source === 'net' ? (sim.stats.provider ?? 'Internet feed') : (sim.stats.source ?? 'RTL-SDR')}
+          </span>
         </div>
         <div style={{ display: 'flex', gap: 18, color: pal.dim }}>
           <span>LOCK <span style={{ color: pal.fg }}>●</span></span>
@@ -446,7 +449,7 @@ function SelectedPanel({ selected, pal }) {
         ))}
       </div>
       <div style={{ marginTop: 8, fontSize: 9.5, color: pal.dim }}>
-        MSGS {selected.msgsRx ?? 0} · LAST SEEN {(selected.lastSeenMs ? ((Date.now() - selected.lastSeenMs) / 1000).toFixed(1) : '—')}s
+        MSGS {selected.msgsRx ?? 0} · LAST SEEN {(selected.lastSeenAgeMs != null ? (selected.lastSeenAgeMs / 1000).toFixed(1) : '—')}s
       </div>
     </div>
   );

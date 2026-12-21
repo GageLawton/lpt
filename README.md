@@ -213,6 +213,7 @@ Open `http://localhost:<port>` in a browser.
       "msgsRx": 17,
       "firstSeenMs": 12000,
       "lastSeenMs": 259000,
+      "lastSeenAgeMs": 100,
       "posAgeMs": 850,
       "trail": [{ "lat": 37.6200, "lon": -122.3750 }]
     }
@@ -242,7 +243,8 @@ Open `http://localhost:<port>` in a browser.
 | `planes[].spd` | float | Speed in knots. Usually ground speed, or indicated or true airspeed for velocity subtypes 3 and 4. Surface speed is estimated from the movement code. |
 | `planes[].hdg` | float | Degrees from 0 to 360. Ground track relative to true north, or magnetic heading for velocity subtypes 3 and 4. |
 | `planes[].vs` | int | Vertical speed in feet/minute (positive = climbing) |
-| `planes[].firstSeenMs`, `lastSeenMs` | int | Monotonic milliseconds since boot (steady clock), not Unix epoch time |
+| `planes[].firstSeenMs`, `planes[].lastSeenMs` | int | Monotonic milliseconds since boot (steady clock), not Unix epoch time; `lastSeenMs` remains available for sorting |
+| `planes[].lastSeenAgeMs` | int | Milliseconds since the aircraft's most recent message, computed by the server |
 | `planes[].posAgeMs` | int | Milliseconds since last successful position decode |
 | `planes[].trail` | array | Recent position fixes, oldest first |
 | `partialPlanes` | array | Aircraft heard via callsign/squawk/emergency only — no position fix yet |

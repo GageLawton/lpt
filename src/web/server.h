@@ -10,6 +10,12 @@ struct ServerConfig {
     double      center_lat     = 0.0;
     double      center_lon     = 0.0;
     std::string receiver_label = "HOME";
+    // Active data source, sent as stats.source: "rtlsdr" | "replay" | "net".
+    std::string source = "rtlsdr";
+    // false → DSP-only stats (crcFailLastSec, bufOverflows, bufFillPct) are sent as null.
+    bool dsp_stats = true;
+    // Internet provider display name (e.g. "adsb.lol"), sent as stats.provider; empty → null.
+    std::string provider;
 };
 
 struct WebStats {
@@ -19,6 +25,10 @@ struct WebStats {
     std::atomic<uint32_t> buf_overflows {0}; // ring buffer overflow events
     std::atomic<uint32_t> buf_fill_pct {0}; // last-sampled ring buffer fill %
     std::atomic<uint64_t> start_ms {0};
+    // Link to the data source: false while an internet feed is failing (sent as stats.linkUp).
+    std::atomic<bool> link_up {true};
+    // steady-clock ms of the last successful internet poll; 0 = never (stats.pollAgeMs).
+    std::atomic<uint64_t> last_update_ms {0};
 };
 
 // Start the HTTP server — blocks until server_stop() is called.

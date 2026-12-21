@@ -151,7 +151,7 @@ function snapshot() {
       lat: +p.lat.toFixed(6), lon: +p.lon.toFixed(6), posValid: true,
       alt: Math.round(p.alt), spd: +p.spd.toFixed(1), hdg: +p.hdg.toFixed(1), vs: Math.round(p.vs),
       msgsRx: p.msgsRx, firstSeenMs: p.firstSeenMs, lastSeenMs: now,
-      posAgeMs: Math.floor(between(100, 2500)),
+      lastSeenAgeMs: Math.floor(between(0, 1000)), posAgeMs: Math.floor(between(100, 2500)),
     };
     if (p.cat) o.cat = p.cat;
     if (p.sqk) o.sqk = p.sqk;
