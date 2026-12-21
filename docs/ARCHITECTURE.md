@@ -42,12 +42,12 @@ The web UI currently loads React, Babel-standalone and web fonts from public CDN
 
 ## 3. Build targets and module map
 
-`CMakeLists.txt` defines two executables plus the test binaries. Source lists are explicit (no globbing). There is no shared library target: each executable and test compiles the `.cpp` files it needs.
+`CMakeLists.txt` defines two executables plus the test binaries. Source lists are explicit (no globbing). `pkg-config`, librtlsdr and SDL2 are optional: RTL-SDR support is auto-detected and can be forced with `-DLPT_WITH_RTLSDR=ON|OFF` (which defines `LPT_WITH_RTLSDR` in the code). There is no shared library target: each executable and test compiles the `.cpp` files it needs.
 
 | Target | Built when | Notes |
 |---|---|---|
-| `lpt` | librtlsdr **and** SDL2 found via pkg-config | native map |
-| `lpt-web` | librtlsdr found via pkg-config | httplib is header-only in `vendor/` |
+| `lpt` | RTL-SDR support on **and** SDL2 found via pkg-config | native map |
+| `lpt-web` | always | without RTL-SDR support it only runs with `--replay`; httplib is header-only in `vendor/` |
 | `test_*` | always | see [§9](#9-testing-and-ci) |
 
 | Module | Responsibility | Key functions / types |
@@ -57,7 +57,7 @@ The web UI currently loads React, Babel-standalone and web fonts from public CDN
 | `src/radio/ring_buffer.*` | Lock-free SPSC byte ring between radio and DSP threads | `rb_push` (all-or-nothing), `rb_pop`, `rb_available` |
 | `src/dsp/mag.*` | IQ bytes → float magnitude | `iq_to_mag()` |
 | `src/dsp/preamble.*` | Preamble correlator | `preamble_search()` |
-| `src/dsp/demod.*` | OOK/PPM bit slicer | `demod_ook()` |
+| `src/dsp/demod.*` | OOK/PPM bit slicer | `demod_ook()`, `demod_frame()` |
 | `src/decoder/crc.*` | CRC-24, polynomial 0xFFF409 | `modes_crc`, `modes_crc_valid` |
 | `src/decoder/modes.*` | Frame validation; DF/TC/ICAO extraction | `modes_parse`, `modes_df`, `modes_tc` |
 | `src/decoder/cpr.*` | CPR position decode | `cpr_decode_global`, `cpr_decode_local` |
@@ -65,6 +65,7 @@ The web UI currently loads React, Babel-standalone and web fonts from public CDN
 | `src/decoder/velocity.*` | TC 19 subtypes 1–4 | `velocity_decode` |
 | `src/decoder/callsign.*` | TC 1–4 identification | `callsign_decode` |
 | `src/decoder/surface.*` | TC 5–8 surface position | `surface_decode` |
+| `src/decoder/squawk.h` | DF5/21 identity field, address recovery, Mode A code | `modes_id_field`, `modes_ap_icao`, `decode_mode_a` |
 | `src/tracker/aircraft_table.*` | Global `unordered_map<icao, Aircraft>` | `table_upsert`, `table_lookup`, `table_expire`, `table_for_each` |
 | `src/renderer/*` | SDL2 window, projection, grid, range rings, aircraft glyphs | native `lpt` only |
 | `src/web/server.*` | HTTP routes + SSE producer | `ServerConfig`, `WebStats`, `server_run`, `server_stop` |
@@ -92,6 +93,7 @@ The DSP/dispatch loop (`dsp_thread_fn`) currently exists in both `main.cpp` and 
 | Ring buffer | 2²² B = 4 MiB (≈ 1 s of samples) |
 | DSP chunk | 262 144 B = 131 072 magnitude samples ≈ 65.5 ms |
 | Preamble | 8 µs = 16 samples; pulses at samples 0, 2, 7, 9 |
+| Demodulator | 2 samples per bit; frame length chosen from the DF (DF ≥ 16 → 112 bits, otherwise 56) |
 | Bit period (ADS-B spec) | 1 µs = 2 samples at 2 MSPS (PPM, two 0.5 µs chips) |
 | Frame sizes | short 56 bits / 7 B, long 112 bits / 14 B |
 | SSE cadence | one event per second per connected client |
@@ -146,7 +148,7 @@ Each chunk is processed independently (no overlap between chunks).
 | DF17 | ADS-B Extended Squitter | yes | yes |
 | DF18 | TIS-B / ADS-R | handled like DF17 (CF field ignored) | same |
 | DF5 / DF21 | Surveillance identity reply (squawk) | address/parity recovery; updates **existing** tracks only | no |
-| DF11 | All-call reply | CRC check only | same |
+| DF11 | All-call reply | not tracked (frames that yield no ICAO address are dropped) | same |
 | DF0/4/16/20 | Altitude replies, ACAS, Comm-B | not decoded | no |
 | TC 1–4 | Identification | callsign + emitter category `(TC<<3)\|CA` | callsign only |
 | TC 5–8 | Surface position | local CPR, MOV → knots, track | no |
@@ -169,10 +171,10 @@ Bitwise CRC-24 with generator 0xFFF409 over the full frame; a frame is valid whe
 
 ### 5.4 Altitude, velocity, callsign, surface, squawk
 
-- **Altitude:** the 12-bit airborne AC field goes to `altitude_decode_gillham` (Q-bit 25 ft steps, or Gillham Gray code); invalid returns `INT32_MIN`. TC 20–22 carry GNSS height in metres, converted to feet.
+- **Altitude:** the 12-bit airborne AC field goes to `altitude_decode_gillham` (Q=1: the other 11 bits are N, altitude = 25N − 1000 ft; Q=0: Gillham Gray code); invalid returns `INT32_MIN`. TC 20–22 carry GNSS height in metres, converted to feet.
 - **Velocity (TC 19):** subtypes 1/2 give east-west and north-south components → speed and track; 3/4 give magnetic heading (when valid) and airspeed. Vertical rate is in 64 ft/min units with a sign bit.
 - **Callsign:** 6-bit ICAO character set, 8 characters, trailing spaces stripped.
-- **Surface:** MOV code mapped to knots via a piecewise table; track used only when its status bit is set.
+- **Surface:** position uses 90° CPR longitude zones; MOV code mapped to knots via a piecewise table; track used only when its status bit is set.
 - **Squawk / emergency:** the 13-bit ID field is de-interleaved into a four-digit code stored as a decimal `uint16` (7700 is stored as 7700). Sources are DF5/21 and TC 28 ST1. `emergency_state` holds the TC 28 emergency code.
 
 ---
@@ -264,8 +266,8 @@ Each event is `data: <json>\n\n`.
 | `.hdg` | number | degrees (track, or magnetic heading for ST3/4) |
 | `.vs` | integer | ft/min, positive = climb |
 | `.msgsRx` | integer | |
-| `.firstSeenMs`, `.lastSeenMs` | integer | server `steady_clock` ms (monotonic, **not** Unix epoch) |
-| `.lastSeenAgeMs` | integer | ms since the last message, computed by the server |
+| `.firstSeenMs`, `.lastSeenMs` | integer | server `steady_clock` ms (monotonic, **not** Unix epoch); useful for sorting and differences only |
+| `.lastSeenAgeMs` | integer | ms since the aircraft's last message, computed by the server; use this for "last seen" |
 | `.posAgeMs` | integer | ms since last fix; 0 if never |
 | `.cat` *(optional)* | integer | `(TC<<3)\|CA`; omitted when 0 |
 | `.sqk` *(optional)* | string, 4 digits | omitted when 0 |
@@ -308,6 +310,8 @@ flowchart LR
 | Tracks | Trail points | 5–100 (20) |
 | Export | Download CSV | — |
 
+**`tools/mock-feed.mjs`** (Node, no dependencies) serves `web/` and streams deterministic `/events` data for UI work without a receiver or a C++ build: `node tools/mock-feed.mjs [--port 8080]`.
+
 **`design-files/`** holds design-tool prototypes (React development builds, an artboard canvas, `sim.jsx` with a 17-aircraft simulated fleet around KSFO, three scope variants: A Classic CRT, B glass-cockpit MFD, C wireframe ATC). Production `web/` adopted variant A and has since diverged from the prototype copy, so edits to `web/` are not reflected in `design-files/`.
 
 ---
@@ -332,6 +336,8 @@ Tests are plain `assert`-based executables registered with CTest (no framework).
 | `test_tracker` | table upsert/expire |
 | `test_server_utils` | JSON escape, MIME, `aircraft_to_json` |
 | `test_server_traversal` | static-file path-traversal handling, against a real httplib server on port 19876 |
+| `test_surface` | surface position and track decode |
+| `test_squawk` | DF5/21 squawk and address recovery |
 | `test_e2e_decode` | hex frame → parse → decoders |
 
 Not covered by tests: `main*.cpp` dispatch, `server.cpp` SSE output, `rtlsdr.cpp`, the SDL renderer, and the frontend.
@@ -369,7 +375,7 @@ Not covered by tests: `main*.cpp` dispatch, `server.cpp` SSE output, `rtlsdr.cpp
 
 ## 11. Planned direction
 
-- **Internet-feed source:** an adapter that fetches decoded aircraft from a public API and upserts into the aircraft table, selected with `--source rtlsdr|replay|net`; `lpt-web` buildable without librtlsdr.
+- **Internet-feed source:** an adapter that fetches decoded aircraft from a public API and upserts into the aircraft table, selected with `--source rtlsdr|replay|net` (in review, [PR #206](https://github.com/GageLawton/lpt/pull/206)).
 - **Shared decode core:** extract the dispatch from the two `main` files into one module and link it from both binaries and the tests.
 - **Deployability:** `--web-dir` / `--bind` flags, vendored frontend assets for offline use, a documented clock for time fields.
 - **Decode quality:** frame overlap across chunk boundaries, CRC error correction, golden tests that run synthetic 2 MSPS IQ through the whole DSP → decoder path.

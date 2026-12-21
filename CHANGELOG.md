@@ -8,10 +8,20 @@ All notable changes to lpt are documented here. The format follows [Keep a Chang
 - `lpt-web` browser scope served over SSE, with `partialPlanes` (aircraft heard by callsign/squawk/emergency only), receiver-health stats and palette options (PR #146, #148).
 - Decoders for surface position (TC 5–8), GNSS altitude (TC 20–22), DF5/21 squawk and TC 28 emergency status (PR #146).
 - CI: format, build/test, coverage and ASan/UBSan jobs (PR #146, #148).
-- `CHANGELOG.md`, README quick start and platform-support table, and `docs/` documentation.
+- `CHANGELOG.md`, README quick start and platform-support table, and `docs/ARCHITECTURE.md` (PR #199, #200).
+- `tools/mock-feed.mjs`: serves the web UI with simulated `/events` data, no hardware or C++ build needed (PR #168).
+- `lastSeenAgeMs` per aircraft in the SSE feed, computed by the server (PR #209).
 
 ### Changed
 - Source tree reformatted with `clang-format` (PR #148).
+- `lpt-web` and the tests build without librtlsdr or `pkg-config`; RTL-SDR support is auto-detected (`-DLPT_WITH_RTLSDR`). Without it `lpt-web` needs `--replay` (PR #205).
+
+### Fixed
+- Demodulator uses 2 samples per bit at 2 MSPS and takes the frame length from the DF; frames without an ICAO address no longer create ghost aircraft (PR #201).
+- Airborne altitude decoding for Q=1 and Gillham codes (PR #202).
+- Vertical rate is read from the correct message bits (PR #203).
+- Surface position uses 90° CPR longitude zones and the correct track bits (PR #204).
+- The web scope's "last seen" age no longer compares browser time with the server's monotonic clock (PR #209).
 
 ### Documentation
-- Documented that `librtlsdr` and `pkg-config` are needed at build time, the `--gain` / `--timeout` options, and that `firstSeenMs` / `lastSeenMs` are monotonic milliseconds, not epoch time.
+- Documented the optional data-source plan (PR #150), the `--gain` / `--timeout` options, and that `firstSeenMs` / `lastSeenMs` are monotonic milliseconds, not epoch time.

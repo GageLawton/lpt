@@ -28,6 +28,8 @@ All unit tests should pass before you open a pull request.
 | `test_server_utils` | JSON escaping, MIME types, aircraft-to-JSON |
 | `test_server_traversal` | Static-file path-traversal rejection (starts a real httplib server on port 19876) |
 | `test_ring_buffer` | SPSC ring buffer push/pop/overflow |
+| `test_surface` | Surface position and track decode |
+| `test_squawk` | DF5/21 squawk and ICAO address recovery |
 | `test_e2e_decode` | Mode S frames, CRC rejection, callsign, position, altitude and velocity |
 
 ## Hardware-free development
@@ -36,13 +38,13 @@ You don't need an RTL-SDR dongle to contribute.
 
 ### Unit tests
 
-Most decoder and DSP modules have a test binary. The current tests skip surface decoding, the RTL-SDR driver, the renderer and the dispatch loops in `main*.cpp`. Run the suite with the following command.
+Most decoder and DSP modules have a test binary. The current tests skip the RTL-SDR driver, the renderer and the dispatch loops in `main*.cpp`. Run the suite with the following command.
 
 ```bash
 ctest --test-dir build
 ```
 
-This covers CRC, CPR, preamble detection, demodulation, altitude, velocity, callsign, the tracker, the ring buffer and the server helpers — no hardware required. You still need `pkg-config` installed to configure the build.
+This covers CRC, CPR, preamble detection, demodulation, altitude, velocity, callsign, the tracker, the ring buffer and the server helpers — no hardware required. `librtlsdr` and `pkg-config` are not required to build or run the tests.
 
 ### Browser UI with sim data
 
@@ -54,7 +56,7 @@ For design exploration, serve the separate prototype from the repository root wi
 python3 -m http.server 8000 --bind 127.0.0.1 --directory design-files
 ```
 
-Open <http://127.0.0.1:8000/>. The prototype uses `design-files/sim.jsx` and its own copy of the scope components. Edits in `web/` do not appear here.
+Open <http://127.0.0.1:8000/>. The prototype uses `design-files/sim.jsx` and its own copy of the scope components. Edits in `web/` do not appear here. To work on the UI in `web/` with moving simulated traffic and no C++ build, run `node tools/mock-feed.mjs` and open <http://localhost:8080>.
 
 ## Project structure
 
