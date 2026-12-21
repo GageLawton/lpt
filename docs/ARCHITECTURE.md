@@ -33,7 +33,6 @@ flowchart LR
     TBL --> WEB["lpt-web (cpp-httplib, :8080)"]
     WEB -- "GET / and static files from ./web" --> BR[Browser]
     WEB -- "GET /events (SSE, 1 Hz JSON)" --> BR
-    BR -- "POST /select/ICAO (placeholder)" --> WEB
 ```
 
 The web UI currently loads React, Babel-standalone and web fonts from public CDNs (`web/index.html`), so the browser needs internet access even though the receiver does not. There is no frontend build step. (Vendoring these for offline use is tracked separately.)
@@ -238,7 +237,6 @@ Parsing is a hand-rolled loop; every value flag needs a following argument, othe
 |---|---|
 | `GET /` | `web/index.html` |
 | `GET /events` | `text/event-stream`; one `data:` frame per second until the client disconnects |
-| `POST /select/{hex}` | Returns `ok`; no server-side effect (placeholder) |
 | `GET /{path}` | Static file from `web/`; 400 if the path contains `..`; MIME for `.html/.css/.js/.jsx`, otherwise `application/octet-stream` |
 
 The server binds `0.0.0.0` with no authentication, CORS, or TLS; run it on trusted networks only. Each open SSE connection occupies one httplib worker thread.

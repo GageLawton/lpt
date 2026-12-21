@@ -19,6 +19,9 @@ All notable changes to lpt are documented here. The format follows [Keep a Chang
 - Source tree reformatted with `clang-format` (PR #148).
 - `lpt-web` and the tests build without librtlsdr or `pkg-config`; RTL-SDR support is auto-detected (`-DLPT_WITH_RTLSDR`). Without it `lpt-web` needs `--source net` or `--replay` (PR #205, #206).
 
+### Removed
+- The unused `POST /select/{hex}` route and the browser's call to it; selection is browser-only (PR #212).
+
 ### Fixed
 - Demodulator uses 2 samples per bit at 2 MSPS and takes the frame length from the DF; frames without an ICAO address no longer create ghost aircraft (PR #201).
 - Airborne altitude decoding for Q=1 and Gillham codes (PR #202).
