@@ -30,6 +30,9 @@ All unit tests should pass before you open a pull request.
 | `test_ring_buffer` | SPSC ring buffer push/pop/overflow |
 | `test_surface` | Surface position and track decode |
 | `test_squawk` | DF5/21 squawk and ICAO address recovery |
+| `test_iq_fixture` | Synthesized IQ capture through DSP and decoders |
+| `test_readsb` | readsb JSON parsing and aircraft mapping |
+| `test_net_source` | Internet polling against local fake providers |
 | `test_e2e_decode` | Mode S frames, CRC rejection, callsign, position, altitude and velocity |
 
 ## Hardware-free development

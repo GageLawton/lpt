@@ -13,6 +13,7 @@ All notable changes to lpt are documented here. The format follows [Keep a Chang
 - `CHANGELOG.md`, README quick start and platform-support table, and `docs/ARCHITECTURE.md` (PR #199, #200).
 - `tools/mock-feed.mjs`: serves the web UI with simulated `/events` data, no hardware or C++ build needed (PR #168).
 - `lastSeenAgeMs` per aircraft in the SSE feed, computed by the server (PR #209).
+- A synthesized 2 MS/s IQ capture (`tests/data/sample.cu8`) with an end-to-end decode test; it also works as a no-dongle replay demo (PR #215).
 
 ### Changed
 - Source tree reformatted with `clang-format` (PR #148).
@@ -22,6 +23,7 @@ All notable changes to lpt are documented here. The format follows [Keep a Chang
 - Demodulator uses 2 samples per bit at 2 MSPS and takes the frame length from the DF; frames without an ICAO address no longer create ghost aircraft (PR #201).
 - Airborne altitude decoding for Q=1 and Gillham codes (PR #202).
 - Vertical rate is read from the correct message bits (PR #203).
+- A false preamble in noise no longer hides a real frame that starts just after it (PR #215).
 - Surface position uses 90° CPR longitude zones and the correct track bits (PR #204).
 - The web scope's "last seen" age no longer compares browser time with the server's monotonic clock (PR #209).
 
