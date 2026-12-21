@@ -474,6 +474,13 @@ int main(int argc, char* argv[])
         cfg.provider = ns->provider();
         printf("Provider : %s every %.0f s, %d nm radius%s\n", ns->provider().c_str(),
                net.interval_s, net.radius_nm, net.api_key.empty() ? " (keyless)" : "");
+        if (cfg.provider == "adsb.lol" && net.api_key.empty() && net.interval_s < 172.8)
+            fprintf(
+                stderr,
+                "Warning  : keyless adsb.lol allows 500 requests/day per IP; polling every %.0f s\n"
+                "           uses that up in about %.0f min, and the feed can then stay down for\n"
+                "           the rest of the day. Use --net-interval 173 or --net-key.\n",
+                net.interval_s, 500.0 * net.interval_s / 60.0);
     }
 
     std::thread watcher([]() {

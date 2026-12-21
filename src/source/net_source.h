@@ -40,7 +40,7 @@ std::string net_provider_name(const std::string& host);
 
 // Seconds to wait before the next poll after `failures` consecutive failures
 // (0 = success). Exponential from interval_s, capped at 300 s; a server
-// Retry-After (seconds, > 0) wins when longer.
+// Retry-After (seconds, > 0) wins when longer, capped at 24 h.
 double net_next_delay_s(double interval_s, int failures, double retry_after_s);
 
 // Polls an internet readsb-format API and merges aircraft into the table.

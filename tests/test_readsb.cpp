@@ -277,6 +277,7 @@ static void test_url_and_backoff()
     CHECK(near(net_next_delay_s(10, 3, 0), 80));
     CHECK(near(net_next_delay_s(10, 20, 0), 300)); // capped
     CHECK(near(net_next_delay_s(10, 1, 3600), 3600)); // Retry-After wins when longer
+    CHECK(near(net_next_delay_s(10, 1, 1e30), 86400)); // capped at 24 h
     CHECK(near(net_next_delay_s(10, 0, 1), 10)); // ...but never shortens
 }
 

@@ -75,7 +75,7 @@ double net_next_delay_s(double interval_s, int failures, double retry_after_s)
         delay     = std::min(interval_s * (double)(1 << shift), 300.0);
         delay     = std::max(delay, interval_s);
     }
-    if (retry_after_s > delay) delay = retry_after_s;
+    if (retry_after_s > delay) delay = std::min(retry_after_s, 86400.0);
     return delay;
 }
 
@@ -134,7 +134,8 @@ bool NetSource::poll(double& retry_after_s)
     httplib::Client cli(m_url.scheme_host_port);
     cli.set_connection_timeout(5, 0);
     cli.set_read_timeout(10, 0);
-    cli.set_follow_location(true);
+    // Never follow redirects: httplib would resend x-api-key to the new host.
+    cli.set_follow_location(false);
 
     httplib::Headers headers = {{"User-Agent", "lpt/1.0 (+https://github.com/GageLawton/lpt)"},
                                 {"Accept", "application/json"}};
@@ -162,6 +163,9 @@ bool NetSource::poll(double& retry_after_s)
         if (res->status == 429)
             fprintf(stderr, "net: %s: HTTP 429 rate limited (quota exceeded)%s\n",
                     m_provider.c_str(), m_cfg.api_key.empty() ? " — see --net-key" : "");
+        else if (res->status >= 300 && res->status < 400)
+            fprintf(stderr, "net: %s: HTTP %d redirect to %s not followed — set --net-url to it\n",
+                    m_provider.c_str(), res->status, res->get_header_value("Location").c_str());
         else
             fprintf(stderr, "net: %s: HTTP %d\n", m_provider.c_str(), res->status);
         return false;
@@ -182,7 +186,8 @@ bool NetSource::poll(double& retry_after_s)
             if (readsb_apply(r, now, m_ctx->timeout_ms)) applied++;
     }
     m_ctx->stats.msgs_total.fetch_add(applied);
-    m_ctx->stats.msgs_last_sec.store(applied);
+    // Average records per second over the poll interval.
+    m_ctx->stats.msgs_last_sec.store((uint32_t)std::lround(applied / m_cfg.interval_s));
     m_ctx->stats.last_update_ms.store(now);
     return true;
 }
@@ -200,7 +205,8 @@ void NetSource::run()
             bool   ok          = poll(retry_after);
             bool   was_up      = m_ctx->stats.link_up.exchange(ok);
             failures           = ok ? 0 : failures + 1;
-            double delay       = net_next_delay_s(m_cfg.interval_s, failures, retry_after);
+            if (!ok) m_ctx->stats.msgs_last_sec.store(0); // nothing is arriving
+            double delay = net_next_delay_s(m_cfg.interval_s, failures, retry_after);
             if (ok && !was_up) printf("net: %s: link up\n", m_provider.c_str());
             if (!ok) fprintf(stderr, "net: retrying in %.0f s\n", delay);
             now       = steady_ms();

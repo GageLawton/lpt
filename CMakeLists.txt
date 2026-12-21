@@ -232,3 +232,16 @@ target_compile_definitions(test_readsb PRIVATE LPT_TEST_DATA_DIR="${CMAKE_SOURCE
 target_compile_options(test_readsb PRIVATE -Wall -Wextra -O2)
 target_link_libraries(test_readsb PRIVATE Threads::Threads)
 add_test(NAME test_readsb COMMAND test_readsb)
+
+add_executable(test_net_source
+    tests/test_net_source.cpp
+    src/source/net_source.cpp
+    src/source/readsb.cpp
+    src/source/json.cpp
+    src/tracker/aircraft_table.cpp
+)
+target_include_directories(test_net_source PRIVATE src ${VENDOR_DIR})
+target_compile_options(test_net_source PRIVATE -Wall -Wextra -O2)
+target_link_libraries(test_net_source PRIVATE Threads::Threads)
+add_test(NAME test_net_source COMMAND test_net_source)
+set_tests_properties(test_net_source PROPERTIES TIMEOUT 60)
