@@ -220,6 +220,30 @@ target_include_directories(test_e2e_decode PRIVATE src)
 target_compile_options(test_e2e_decode PRIVATE -Wall -Wextra -O2)
 add_test(NAME test_e2e_decode COMMAND test_e2e_decode)
 
+# IQ → decoded values, from a synthesized 2 MSPS capture. gen_sample_cu8 is what
+# produced tests/data/sample.cu8; it is built here only so it can't rot.
+add_executable(gen_sample_cu8 tests/data/gen_sample_cu8.cpp)
+target_compile_options(gen_sample_cu8 PRIVATE -Wall -Wextra -O2)
+add_executable(test_iq_fixture
+    tests/test_iq_fixture.cpp
+    src/dsp/mag.cpp
+    src/dsp/preamble.cpp
+    src/dsp/demod.cpp
+    src/decoder/modes.cpp
+    src/decoder/crc.cpp
+    src/decoder/cpr.cpp
+    src/decoder/altitude.cpp
+    src/decoder/velocity.cpp
+    src/decoder/callsign.cpp
+    src/decoder/surface.cpp
+    src/tracker/aircraft_table.cpp
+)
+target_include_directories(test_iq_fixture PRIVATE src)
+target_compile_definitions(test_iq_fixture PRIVATE
+    LPT_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/tests/data")
+target_compile_options(test_iq_fixture PRIVATE -Wall -Wextra -O2)
+add_test(NAME test_iq_fixture COMMAND test_iq_fixture)
+
 add_executable(test_readsb
     tests/test_readsb.cpp
     src/source/readsb.cpp

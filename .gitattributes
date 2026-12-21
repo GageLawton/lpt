@@ -1,0 +1,2 @@
+# Raw IQ captures: never convert line endings
+*.cu8 binary
